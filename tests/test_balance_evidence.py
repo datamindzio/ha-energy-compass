@@ -226,6 +226,46 @@ def test_a_short_discharge_keeps_the_latch():
     assert state["last_completed_at"] is not None
 
 
+@pytest.mark.parametrize("row_active", [True, None], ids=["row", "replanning"])
+def test_a_discharge_below_the_top_before_the_cut_off_forgets_the_top(row_active):
+    dip = (row_active, 545.0, True, False)
+    state, latch = _follow([CHARGING] * 4 + [dip])
+    assert latch is None
+    assert state["hold_started_at"] is None
+    state, latch = _follow([CHARGING] * 4 + [dip] * 2 + [TAPERED] * 3)
+    assert not latch.cut_off
+    state, latch = _follow([CHARGING] * 4 + [dip] * 2 + [TAPERED] * 3 + [RESTING] * 70)
+    assert latch is None
+    assert state["last_completed_at"] is None
+
+
+def test_a_discharge_at_the_top_pauses_and_restarts_the_dwell():
+    spike = (True, 553.0, True, False)
+    _, latch = _follow([CHARGING] * 4 + [spike])
+    assert latch is not None and latch.top_since is None
+    _, latch = _follow([CHARGING] * 4 + [spike] + [TAPERED] * 5)
+    assert not latch.cut_off
+    _, latch = _follow([CHARGING] * 4 + [spike] + [TAPERED] * 6)
+    assert latch.cut_off
+
+
+@pytest.mark.parametrize(
+    "flicker",
+    [[SPIKE, RESTING] * 3, [SPIKE, SPIKE, RESTING, SPIKE]],
+    ids=["one on, one off", "two on, one off"],
+)
+def test_a_flickering_discharge_forgets_the_top(flicker):
+    state, latch = _follow(CUT_OFF + [RESTING] + flicker)
+    assert latch is None
+    assert state["hold_started_at"] is None
+
+
+def test_discharges_two_quiet_minutes_apart_only_pause():
+    state, latch = _follow(CUT_OFF + [SPIKE, RESTING, RESTING] * 40)
+    assert latch.cut_off
+    assert state["last_completed_at"] is not None
+
+
 def test_idle_below_a_top_never_seen_in_a_row_does_not_count():
     outside = (False, 553.0, False, True)
     state, latch = _follow([outside] * 10 + [RESTING] * 70)

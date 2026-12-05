@@ -486,7 +486,7 @@
         <code>night_balancing</code>, <code>night_window_start</code>, <code>night_window_end</code>,
         <code>night_window_active</code> and <code>night_completed</code>.</p>
         <p>Where a pack voltage is known, the hold counts only while a balance row of the plan is in force,
-        the voltage is at the top and the battery does not discharge (a discharge shorter than 3 minutes only pauses the hold).
+        the voltage is at the top and the battery does not discharge (a discharge shorter than 3 minutes at the top, or after the charge ended there, only pauses the hold).
         After the pack held the top for 5 minutes and the charge tapered off there, it may rest down to
         <code>balance_rest_voltage_percent</code> (95 %) of the top voltage until the run of balance rows ends; this is
         remembered across a restart. A SOC of 100 % alone never completes a balance. Without a battery current or power source nothing

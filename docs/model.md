@@ -294,8 +294,10 @@ full proof under the counter SOC estimator. Once the same run of balance rows ha
 without a discharge for 5 minutes, the last 2 or more of them with the charge tapered off (at most 2 A
 or 100 W), readings with `V ≥ r·V_top` (`r = balance_rest_voltage_percent / 100`, default 0.95) and no
 discharge count as well. A discharge shorter than 3 minutes at the top, or while counting below it, pauses the hold
-(the time is not counted, `paused_at` in the tracker state). The end of the run, a discharge of 3
-minutes or more, `V < r·V_top` or `soc_max_age_seconds` without a definite reading of the battery
+(the time is not counted, `paused_at` in the tracker state) and restarts the 5 minutes; a discharge is over only at a
+reading without it 90 s or more after its last discharging one, so one parted by single quiet minutes counts as one.
+The end of the run, a discharge of 3
+minutes or more, a discharge with `V < V_top` before the end of the charge is proven, `V < r·V_top` or `soc_max_age_seconds` without a definite reading of the battery
 forget the top; without a plan that can say whether a row is in force it is kept for
 `max(soc_max_age_seconds, 2·refresh_minutes)`. The remembered top is stored per entry and survives a
 restart within these limits, never beyond the end of the run. Without any pack voltage it takes the SOC;
