@@ -46,6 +46,8 @@ NUMBERS = {
     # Pack voltage that counts as top of charge; 0 takes it from the estimator or
     # the controller (`balance_evidence.py`).
     "balance_top_voltage": ("battery", 0, 0, 2000, "V"),
+    # How far below the top a pack may rest after the charge ended there.
+    "balance_rest_voltage_percent": ("battery", 95, 90, 100, "%"),
     "soc_max_age_seconds": ("battery", 600, 1, 86400, "s"),
     "bms_max_age_seconds": ("battery", 600, 1, 86400, "s"),
     "soc_disagreement_percent": ("battery", 5, 0, 100, "%"),
