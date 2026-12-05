@@ -4,19 +4,37 @@ A SOC of 100 % is arithmetic: a counter re-anchors to full, a BMS drifts, and th
 pack can sit idle or discharge below the top for an hour while it still reads full.
 Where the pack voltage is known, a minute of a balance hold therefore counts only
 while a balance row of the plan is in force, the voltage is at or above the top of
-charge and the battery does not discharge.
+charge and the battery does not discharge. A BMS that ends the charge at the
+top leaves the pack resting a little lower: once a balance row has seen the top,
+those minutes keep counting (`follow_top`).
 """
 
 from collections.abc import Iterable, Mapping
-from datetime import datetime, time
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
 from math import inf
 from zoneinfo import ZoneInfo
 
 from .engine.night_balance import last_begun, window_bounds
+from .soc_estimator import FULL_REST_VOLTAGE_FRACTION
 
 # Above these the battery is discharging; below is measurement noise around idle.
 DISCHARGE_CURRENT_A = 0.5
 DISCHARGE_POWER_W = 100.0
+# Charging at no more than these, the charge has tapered off: the end of the
+# constant-voltage tail or a BMS cut-off.
+TAPER_CURRENT_A = 2.0
+TAPER_POWER_W = 100.0
+_BALANCE_STATES = ("CHARGE_PV", "CHARGE_GRID")
+
+
+@dataclass(frozen=True)
+class TopLatch:
+    """The pack reached the top in the balance row in force."""
+
+    seen_at: datetime
+    # The charge tapered off since: the pack may rest below the top.
+    cut_off: bool = False
 
 
 def balance_row_active(
@@ -28,6 +46,8 @@ def balance_row_active(
     """
     for row in rows:
         if row.get("balance_hold") is not True:
+            continue
+        if row.get("state") not in _BALANCE_STATES:
             continue
         if row.get("night_balance") is True and not night_balancing:
             continue
@@ -61,6 +81,40 @@ def top_reading(
     if row_active is None or voltage_v is None or discharging is None:
         return None
     return 100.0
+
+
+def follow_top(
+    latch: TopLatch | None,
+    at: datetime,
+    row_active: bool | None,
+    voltage_v: float | None,
+    discharging: bool | None,
+    tapered: bool | None,
+    top_voltage_v: float,
+    max_gap: timedelta,
+) -> tuple[float | None, TopLatch | None]:
+    """`top_reading` that remembers the top the balance row in force has reached.
+
+    Once the charge tapers off after the top, readings down to
+    `FULL_REST_VOLTAGE_FRACTION` of it keep counting. The end of the row, a
+    discharge, a voltage below that floor or more than `max_gap` without a
+    definite reading forget the top.
+    """
+    if latch is not None and at - latch.seen_at > max_gap:
+        latch = None
+    floor = FULL_REST_VOLTAGE_FRACTION * top_voltage_v
+    sagged = voltage_v is not None and voltage_v < floor
+    if row_active is False or discharging or sagged:
+        return -inf, None
+    if latch is None:
+        reading = top_reading(row_active, voltage_v, discharging, top_voltage_v)
+        return reading, TopLatch(at) if reading == 100 else None
+    if row_active is None or voltage_v is None or discharging is None:
+        return None, latch
+    if voltage_v >= top_voltage_v:
+        return 100.0, TopLatch(at, latch.cut_off)
+    cut_off = latch.cut_off or bool(tapered)
+    return 100.0 if cut_off else -inf, TopLatch(at, cut_off)
 
 
 def night_report(

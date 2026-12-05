@@ -482,10 +482,13 @@
         <code>pv_series</code> (<code>median</code> or <code>pessimistic</code>: the PV series that decided the
         window candidates; see the optional pessimistic PV source), <code>hold_progress_minutes</code>, <code>hold_required_minutes</code> and
         <code>threshold_percent</code>, <code>completion_evidence</code> (<code>voltage</code> or <code>soc</code>),
+        <code>completion_missing_source</code> (<code>battery_direction</code> or empty),
         <code>night_balancing</code>, <code>night_window_start</code>, <code>night_window_end</code>,
         <code>night_window_active</code> and <code>night_completed</code>.</p>
         <p>Where a pack voltage is known, the hold counts only while a balance row of the plan is in force,
-        the voltage is at the top and the battery does not discharge; a SOC of 100 % alone never completes a balance.</p>
+        the voltage is at the top (or the pack rests just below it after the charge ended at the top in that row) and the battery
+        does not discharge; a SOC of 100 % alone never completes a balance. Without a battery current or power source nothing
+        counts, and a Repairs issue says so while night balancing or LFP balance is on.</p>
         <p><strong>Unavailable:</strong> only before the balance tracker has loaded from storage.</p>
       </article>
 
@@ -498,7 +501,7 @@
         controller does not stop at the grid-charge voltage ceiling there; a grid outage still takes priority. Attributes:
         <code>night_balance_start</code>, <code>night_balance_end</code>, <code>night_window_start</code>,
         <code>night_window_end</code>, <code>night_window_active</code>, <code>night_completed</code>,
-        <code>last_completed</code> and <code>completion_evidence</code>. Details in the
+        <code>last_completed</code>, <code>completion_evidence</code> and <code>completion_missing_source</code>. Details in the
         <a href="guide.en.html#night-balancing">states and strategies guide</a>
         (<a href="guide.pl.html#nocne-balansowanie" lang="pl">wersja polska</a>).</p>
         <p><strong>Unavailable:</strong> without a battery.</p>

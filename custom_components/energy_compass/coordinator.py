@@ -22,7 +22,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import calibration
-from .balance_evidence import balance_row_active, night_report, top_reading
+from .balance_evidence import balance_row_active, follow_top, night_report
 from .balance_evidence_ha import evidence_sources
 from .balance_evidence_ha import read as read_evidence
 from .balance_tracker import (
@@ -61,7 +61,13 @@ from .runtime import (
     restore_export_commitment,
     restore_grid_charge_commitment,
 )
-from .settings import DOMAIN, NIGHT_OFF_AT, merged_configuration, night_window
+from .settings import (
+    BALANCE_DIRECTION_ISSUE,
+    DOMAIN,
+    merged_configuration,
+    night_window,
+    stamp_night_off,
+)
 from .soc_estimator_config import ESTIMATE_KEY, counter_mode
 from .soc_estimator_config import entity_ids as estimator_entity_ids
 from .soc_estimator_ha import SocEstimator
@@ -124,6 +130,8 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         self._balance_persist = True
         self._balance_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.balance")
         self._balance_unsub = None
+        # The top of charge the balance row in force has reached; a restart forgets it.
+        self._top_latch = None
         self._calibration = calibration.empty_state()
         self._calibration_store = Store(
             hass, 1, f"{DOMAIN}.{entry.entry_id}.calibration"
@@ -237,8 +245,8 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         rebind_configuration(self.hass, deepcopy(config))
         night_was = self.configuration["settings"].get("night_balancing", False)
         night_is = config["settings"].get("night_balancing", False)
-        if night_was and not night_is:
-            config = {**config, NIGHT_OFF_AT: dt_util.utcnow().isoformat()}
+        config = dict(config)
+        stamp_night_off(config, self.configuration, dt_util.utcnow())
         if counter_mode(config) != counter_mode(self.configuration):
             # Another source is another series: the old reading is no reference
             # for the jump check of the new one.
@@ -305,9 +313,8 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
 
     def _observe_balance_evidence(self, sources, values, now):
         """One reading of the top-of-charge evidence for the balance hold."""
-        voltage, discharging = read_evidence(
-            self.hass, sources, now, values.get("soc_max_age_seconds", 600)
-        )
+        max_age = values.get("soc_max_age_seconds", 600)
+        voltage, discharging, tapered = read_evidence(self.hass, sources, now, max_age)
         data = self.data or {}
         active = None
         if data.get("intervals") and (data.get("valid") or data.get("refreshing")):
@@ -316,7 +323,16 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
                 now,
                 night_balancing=values.get("night_balancing", False),
             )
-        reading = top_reading(active, voltage, discharging, sources.top_voltage_v)
+        reading, self._top_latch = follow_top(
+            self._top_latch,
+            now,
+            active,
+            voltage,
+            discharging,
+            tapered,
+            sources.top_voltage_v,
+            timedelta(seconds=max_age),
+        )
         if reading == 100 and counter_mode(self.configuration):
             # The estimator must have proven the pack full as well.
             view = self.soc_estimator.view()
@@ -329,10 +345,32 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             )
         self._observe_balance(values, reading, now)
 
+    def _update_balance_issue(self, sources):
+        """A repair while a wanted balance can never complete: no battery direction."""
+        settings = self.configuration["settings"]
+        issue = BALANCE_DIRECTION_ISSUE.format(entry_id=self.entry.entry_id)
+        wanted = settings.get("night_balancing") or settings.get("lfp_balance")
+        if wanted and sources is not None and sources.direction is None:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="balance_direction_missing",
+                translation_placeholders={"name": self.entry.title},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, issue)
+
     @callback
     def _balance_tick(self, now):
         """Voltage and current move without a recalculation: watch them each minute."""
-        if self._closed or (sources := self._evidence_sources()) is None:
+        if self._closed:
+            return
+        sources = self._evidence_sources()
+        self._update_balance_issue(sources)
+        if sources is None:
             return
         before = self._balance
         self._observe_balance_evidence(
@@ -354,6 +392,7 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             if self.data.get("valid")
             else None
         )
+        sources = self._evidence_sources()
         return {
             **report,
             "state": sensor_state(report["phase"], window is not None),
@@ -361,9 +400,10 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             "planned_end": window["end"] if window else None,
             "planned_mode": window["mode"] if window else None,
             "pv_series": self.data.get("balance_pv_series"),
-            "completion_evidence": "soc"
-            if self._evidence_sources() is None
-            else "voltage",
+            "completion_evidence": "soc" if sources is None else "voltage",
+            "completion_missing_source": "battery_direction"
+            if sources is not None and sources.direction is None
+            else None,
             **night_report(
                 now,
                 ZoneInfo(self.configuration["timezone"]),
@@ -446,6 +486,7 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
                 translation_key="source_removed",
                 translation_placeholders={"name": self.entry.title},
             )
+        self._update_balance_issue(self._evidence_sources())
 
     def _refresh_atlas(self):
         if self.atlas is None or self.atlas.sink is None:

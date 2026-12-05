@@ -1643,6 +1643,10 @@
     }
   },
   "issues": {
+    "balance_direction_missing": {
+      "title": "Battery balance cannot complete: no battery current or power",
+      "description": "{name}: night balancing or LFP balance is on and the pack voltage is known, but no battery current or power source is found, so Energy Compass cannot tell whether the battery discharges and no balance ever counts as completed. Fix: bind the current or power source of the SOC estimator (or the battery power measurement), or enable exactly one battery current or battery power sensor on the Solarman device of the Deye controller. This issue clears itself within a minute after a source is found."
+    },
     "deye_clock_skew": {
       "title": "Deye inverter clock is off by {skew} min",
       "description": "The inverter clock reads {inverter_clock} while Home Assistant time is {ha_time}: the skew is {skew} minutes (plus: the inverter is ahead). The inverter runs its TOU programs by its own clock, so every window Energy Compass writes starts and ends at the wrong time (for example a grid charge that never happens). Likely cause: the clock did not follow the daylight saving change or has drifted, and the logger has no cloud time sync, so Energy Compass cannot set it (the inverter ignores clock writes over Modbus). Fix: set the date and time on the inverter panel or in the Deye app. This issue clears itself once the skew is under 5 minutes. Energy Compass does not change its plan or its writes because of the skew."

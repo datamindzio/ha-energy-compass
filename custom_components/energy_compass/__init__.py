@@ -14,7 +14,12 @@ from .notifications_ha import STORE_KEY, WindowNotifier
 from .notifications_ha import (
     async_register_services as async_register_notification_services,
 )
-from .settings import DOMAIN, default_configuration, explicit_strategy_fields
+from .settings import (
+    BALANCE_DIRECTION_ISSUE,
+    DOMAIN,
+    default_configuration,
+    explicit_strategy_fields,
+)
 
 PLATFORMS = [
     Platform.SENSOR,
@@ -110,11 +115,15 @@ async def async_remove_entry(hass, entry) -> None:
 
     Orphaned Atlas sites stay in Atlas (ADR-0019 §4).
     """
+    from homeassistant.helpers import issue_registry as ir
     from homeassistant.helpers.storage import Store
 
     from .atlas import forget_entry
 
     await hass.async_add_executor_job(forget_entry, hass, entry.entry_id)
+    ir.async_delete_issue(
+        hass, DOMAIN, BALANCE_DIRECTION_ISSUE.format(entry_id=entry.entry_id)
+    )
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.controller").async_remove()
     await Store(
         hass, 1, STORE_KEY.format(domain=DOMAIN, entry_id=entry.entry_id)

@@ -59,6 +59,7 @@ from .settings import (
     explicit_strategy_fields,
     merged_configuration,
     options_require_reload,
+    stamp_night_off,
     stamp_strategy_change,
     validate_configuration,
 )
@@ -1286,6 +1287,13 @@ class Editor(SocEstimatorFlow, SourceEditor):
     async def async_step_notifications(self, user_input=None):
         return await self._settings_step("notifications", user_input)
 
+    def _saved_configuration(self):
+        """The stored configuration the draft edits; None for a new installation."""
+        if isinstance(self, config_entries.OptionsFlow):
+            return merged_configuration(self.config_entry)
+        entry = getattr(self, "_entry", None)
+        return None if entry is None else merged_configuration(entry)
+
     async def async_step_preview(self, user_input=None):
         if self._currency_review_pending:
             return await self.async_step_currency_review()
@@ -1294,8 +1302,10 @@ class Editor(SocEstimatorFlow, SourceEditor):
         errors = {}
         preview = "Source inputs: failed. Base plan: not checked. Extra-consumption guidance: not checked in preview; computed after saving."
         try:
-            candidate = rebind_configuration(self.hass, self._draft)
+            candidate = dict(rebind_configuration(self.hass, self._draft))
             now = dt_util.utcnow()
+            # The preview plans what the save would: with the drain allowance.
+            stamp_night_off(candidate, self._saved_configuration(), now)
             states = snapshot(self.hass, candidate)
             if counter_mode(candidate) and (
                 view := preview_view(self.hass, candidate, now)
@@ -1608,6 +1618,7 @@ class EnergyCompassConfigFlow(Editor, config_entries.ConfigFlow, domain=DOMAIN):
             self._draft["settings"]
         )
         stamp_strategy_change(self._draft, previous, dt_util.utcnow())
+        stamp_night_off(self._draft, previous, dt_util.utcnow())
         if hasattr(self, "_entry"):
             # ADR-0019 §2: reconfigure clears options, but atlas and controller
             # settings survive it.
@@ -1652,6 +1663,7 @@ class EnergyCompassOptionsFlow(Editor, config_entries.OptionsFlowWithReload):
             self._draft["settings"]
         )
         stamp_strategy_change(self._draft, previous, dt_util.utcnow())
+        stamp_night_off(self._draft, previous, dt_util.utcnow())
         if self._applies_live(previous):
             # The running coordinator adopts the document, so the published plan
             # stays retained while the replacement is calculated instead of the

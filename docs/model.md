@@ -287,11 +287,15 @@ phosphate pack can periodically sit at full SOC long enough for its BMS to re-an
 The tracker (`balance_tracker.py`) runs unconditionally, independent of whether `lfp_balance` is
 on; the setting only controls whether `runtime.py` turns the tracker's phase into candidate windows
 for the solver. Where a pack voltage is known, the reading it takes is not the SOC but the
-top-of-charge evidence of `balance_evidence.py`: a balance row of the published plan in force,
-`V ≥ balance_top_voltage` (0: the estimator's `full_min_voltage`, else the controller's
-`voltage_grid_charge_ceiling × 10`) and no discharge, plus the estimator's own full proof under the
-counter SOC estimator. Without any pack voltage it takes the SOC; with a voltage but no battery
-current or power to show the direction, nothing counts.
+top-of-charge evidence of `balance_evidence.py`: a `CHARGE_PV` or `CHARGE_GRID` balance row of the
+published plan in force, `V ≥ V_top` (`balance_top_voltage`; 0: the estimator's `full_min_voltage`,
+else the controller's `voltage_grid_charge_ceiling × 10`) and no discharge, plus the estimator's own
+full proof under the counter SOC estimator. After such a reading in the same run of balance rows,
+once the charge has tapered off (at most 2 A or 100 W), readings with `V ≥ 0.97·V_top` and no
+discharge count as well; the end of the run, a discharge, `V < 0.97·V_top` or `soc_max_age_seconds`
+without a definite reading forget it, as does a restart. Without any pack voltage it takes the SOC;
+with a voltage but no battery current or power to show the direction, nothing counts
+(`completion_missing_source`, and a Repairs issue while a balance is wanted).
 
 `engine/balance.candidate_windows` proposes hour-aligned windows `c` of consecutive slots long
 enough to cover `balance_hold_minutes`. While the phase is `due`, only starts within the next 24 h

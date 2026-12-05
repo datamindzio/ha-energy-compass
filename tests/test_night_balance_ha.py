@@ -2,6 +2,8 @@
 
 from datetime import datetime, timedelta
 
+import pytest
+from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
@@ -174,4 +176,114 @@ async def test_the_top_without_a_balance_row_does_not_complete(
     entry = await _setup(hass, _config(night_balancing=True))
     await _minutes(hass, freezer, 65, volts=556, amps=-1.0)
     assert entry.runtime_data.balance_report()["last_completed"] is None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_bms_cut_off_at_the_top_completes_on_the_relaxed_pack(
+    recorder_mock, hass, enable_custom_integrations, freezer
+):
+    freezer.move_to(START)
+    _sources(hass)
+    entry = await _setup(hass, _config(night_balancing=True, lfp_balance=True))
+    await _minutes(hass, freezer, 5, volts=553, amps=-8.0)
+    await _minutes(hass, freezer, 1, volts=553, amps=-0.8)
+    await _minutes(hass, freezer, 60, volts=541, amps=0.0)
+    assert entry.runtime_data.balance_report()["night_completed"] is True
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_pack_idle_after_the_top_outside_a_balance_row_does_not_complete(
+    recorder_mock, hass, enable_custom_integrations, freezer
+):
+    freezer.move_to("2026-12-05T12:00:00+00:00")
+    _sources(hass)
+    entry = await _setup(hass, _config(night_balancing=True))
+    await _minutes(hass, freezer, 5, volts=553, amps=-8.0)
+    await _minutes(hass, freezer, 70, volts=541, amps=0.0)
+    report = entry.runtime_data.balance_report()
+    assert report["last_completed"] is None
+    assert report["hold_progress_minutes"] == 0
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("wanted", ["night_balancing", "lfp_balance"])
+async def test_a_missing_battery_direction_is_reported(
+    recorder_mock, hass, enable_custom_integrations, freezer, wanted
+):
+    freezer.move_to(START)
+    _sources(hass)
+    config = _config(**{wanted: True})
+    del config["soc_estimator"]["bindings"]["current"]
+    entry = await _setup(hass, config)
+    issue = f"{entry.entry_id}_balance_direction"
+    registry = ir.async_get(hass)
+    assert registry.async_get_issue("energy_compass", issue)
+    report = entry.runtime_data.balance_report()
+    assert report["completion_missing_source"] == "battery_direction"
+    state = hass.states.get(SWITCH)
+    assert state.attributes["completion_missing_source"] == "battery_direction"
+
+    fixed = _config(**{wanted: True})
+    await entry.runtime_data.async_apply_configuration(fixed)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not registry.async_get_issue("energy_compass", issue)
+    assert entry.runtime_data.balance_report()["completion_missing_source"] is None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_no_direction_issue_while_no_balance_is_wanted(
+    recorder_mock, hass, enable_custom_integrations, freezer
+):
+    freezer.move_to(START)
+    _sources(hass)
+    config = _config()
+    del config["soc_estimator"]["bindings"]["current"]
+    entry = await _setup(hass, config)
+    issue = f"{entry.entry_id}_balance_direction"
+    registry = ir.async_get(hass)
+    assert not registry.async_get_issue("energy_compass", issue)
+    await _switch(hass, "turn_on")
+    assert registry.async_get_issue("energy_compass", issue)
+    await _switch(hass, "turn_off")
+    assert not registry.async_get_issue("energy_compass", issue)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_switching_off_in_a_reloading_options_save_stamps_the_drain(
+    recorder_mock, hass, enable_custom_integrations, freezer
+):
+    freezer.move_to(START)
+    _sources(hass, soc=100)
+    config = _config(evidence=False, night_balancing=True)
+    config["name"] = "Home"
+    config["settings"]["soc_ceiling"] = 95
+    entry = await _setup(hass, config)
+    before = entry.runtime_data
+    flow = hass.config_entries.options
+    fid = (await flow.async_init(entry.entry_id))["flow_id"]
+    await flow.async_configure(fid, {"next_step_id": "battery"})
+    await flow.async_configure(fid, {"night_balancing": False})
+    # A new name needs the entry reloaded: the running coordinator never sees it.
+    await flow.async_configure(fid, {"next_step_id": "installation"})
+    await flow.async_configure(
+        fid,
+        {
+            "name": "Renamed",
+            "currency": "EUR",
+            "timezone": "UTC",
+            "preset": "generic",
+            "pv_enabled": False,
+            "battery_enabled": True,
+        },
+    )
+    await flow.async_configure(fid, {"next_step_id": "preview"})
+    result = await flow.async_configure(fid, {"confirm": True})
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data is not before
+    saved = entry.options["configuration"]
+    assert saved["settings"]["night_balancing"] is False
+    assert saved["night_balancing_off_at"] == START
+    await _minutes(hass, freezer, 2, soc=100)
+    assert entry.runtime_data.data["status"] == "ready", entry.runtime_data.data
     assert await hass.config_entries.async_unload(entry.entry_id)
