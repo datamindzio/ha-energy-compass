@@ -27,6 +27,7 @@ from .balance_evidence_ha import evidence_sources
 from .balance_evidence_ha import read as read_evidence
 from .balance_tracker import (
     balance_settings,
+    confirmed_percent,
     empty_state,
     observe,
     planned_window,
@@ -60,7 +61,7 @@ from .runtime import (
     restore_export_commitment,
     restore_grid_charge_commitment,
 )
-from .settings import DOMAIN, merged_configuration, night_window
+from .settings import DOMAIN, NIGHT_OFF_AT, merged_configuration, night_window
 from .soc_estimator_config import ESTIMATE_KEY, counter_mode
 from .soc_estimator_config import entity_ids as estimator_entity_ids
 from .soc_estimator_ha import SocEstimator
@@ -234,6 +235,10 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         stays retained until its replacement arrives.
         """
         rebind_configuration(self.hass, deepcopy(config))
+        night_was = self.configuration["settings"].get("night_balancing", False)
+        night_is = config["settings"].get("night_balancing", False)
+        if night_was and not night_is:
+            config = {**config, NIGHT_OFF_AT: dt_util.utcnow().isoformat()}
         if counter_mode(config) != counter_mode(self.configuration):
             # Another source is another series: the old reading is no reference
             # for the jump check of the new one.
@@ -249,6 +254,9 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         self._epoch += 1
         self._fingerprint = None
         self._pending = True
+        if night_was != night_is and self.controller is not None:
+            # Night rows of the retained plan stop or start counting at once.
+            self.controller.async_night_balancing_changed()
         if wait:
             await self.async_recalculate()
         else:
@@ -312,10 +320,13 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         if reading == 100 and counter_mode(self.configuration):
             # The estimator must have proven the pack full as well.
             view = self.soc_estimator.view()
-            if view is None:
-                reading = None
-            elif not (view["top_confirmed"] or view.get("full_qualified", False)):
-                reading = float("-inf")
+            reading = (
+                None
+                if view is None
+                else confirmed_percent(
+                    reading, view["top_confirmed"], view.get("full_qualified", False)
+                )
+            )
         self._observe_balance(values, reading, now)
 
     @callback

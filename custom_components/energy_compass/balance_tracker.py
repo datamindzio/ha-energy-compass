@@ -2,6 +2,8 @@
 """Periodic LFP balance bookkeeping: pure state, no Home Assistant imports.
 
 A balance counts once SOC stays at or above the threshold for the whole hold.
+Where the pack voltage is known the caller passes top-of-charge evidence as that
+reading instead of the SOC (`balance_evidence.py`).
 Only observed time counts: readings further apart than the SOC max age break
 the hold, and a hold whose latest full reading went stale neither holds nor
 completes. Completion is evaluated lazily while the hold is fresh, so an

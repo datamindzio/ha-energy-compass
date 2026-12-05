@@ -1,11 +1,10 @@
 """The night balancing switch, and the switch of the native Deye controller."""
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.util import dt as dt_util
 
 from .controller_entity import DeyeControllerEntity
 from .entity import EnergyCompassEntity
-from .settings import NIGHT_OFF_AT, NIGHT_WINDOW, merged_configuration
+from .settings import NIGHT_WINDOW, merged_configuration
 
 NIGHT_ATTRIBUTES = (
     "night_window_start",
@@ -58,12 +57,8 @@ class NightBalancingSwitch(EnergyCompassEntity, SwitchEntity):
         if config["settings"].get(self.key, False) == on:
             return
         config["settings"][self.key] = on
-        if not on:
-            config[NIGHT_OFF_AT] = dt_util.utcnow().isoformat()
         # The solve takes minutes on small hosts: the switch answers at once.
         await self.coordinator.async_apply_configuration(config, wait=False)
-        if (controller := self.coordinator.controller) is not None:
-            controller.async_night_balancing_changed()
         self.async_write_ha_state()
 
 
