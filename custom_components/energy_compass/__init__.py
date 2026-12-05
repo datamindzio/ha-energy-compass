@@ -125,6 +125,7 @@ async def async_remove_entry(hass, entry) -> None:
         hass, DOMAIN, BALANCE_DIRECTION_ISSUE.format(entry_id=entry.entry_id)
     )
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.controller").async_remove()
+    await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.balance_top").async_remove()
     await Store(
         hass, 1, STORE_KEY.format(domain=DOMAIN, entry_id=entry.entry_id)
     ).async_remove()

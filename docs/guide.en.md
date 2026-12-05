@@ -4,7 +4,7 @@
 
 This guide explains what Energy Compass does, every state its entities can report and the
 conditions that produce each state, and the six dispatch strategies. It describes release
-**0.1.47**. The mathematical contract behind each rule lives in [model and limitations](model.md);
+**0.1.48**. The mathematical contract behind each rule lives in [model and limitations](model.md);
 installation is described in the [Installation](#installation) section, and dashboards in the
 [installation guide](installation.md).
 
@@ -1709,6 +1709,7 @@ windows and the diagnostic sensor.
 | `balance_soc_threshold` | 99 % | SOC the plan treats as full; also what counts as full where no pack voltage is known |
 | `balance_value` | 5.0 | Value of balancing on the due day |
 | `balance_top_voltage` | 0 V | Pack voltage that counts as top of charge; 0 = the estimator's `full_min_voltage`, else `voltage_grid_charge_ceiling` × 10 of the Deye controller (552 V) |
+| `balance_rest_voltage_percent` | 95 % | How low the pack may rest, as a share of the top voltage, after the charge [ended at the top](#resting-after-the-charge-ends) (524 V for 552 V); 90–100 % |
 
 #### Balance completion
 
@@ -1717,7 +1718,7 @@ proves it depends on what the installation can read (`completion_evidence` attri
 
 | `completion_evidence` | When | A minute counts while |
 | --- | --- | --- |
-| `voltage` | a pack voltage is known: the estimator's `voltage` binding, else the battery voltage sensor of the Deye controller's device | a `balance_hold` row (`CHARGE_PV` or `CHARGE_GRID`) of the plan is in force, the battery does not discharge (current above 0.5 A, or power above 100 W, is discharging) and the voltage is at or above the top voltage, or the pack [rests after the charge ended at the top](#resting-after-the-charge-ends); with the counter SOC estimator, also its own proof of a full pack |
+| `voltage` | a pack voltage is known: the estimator's `voltage` binding, else the battery voltage sensor of the Deye controller's device | a `balance_hold` row (`CHARGE_PV` or `CHARGE_GRID`) of the plan is in force, the battery does not discharge (current above 0.5 A, or power above 100 W, is discharging; a [short discharge](#short-discharge) pauses the hold) and the voltage is at or above the top voltage, or the pack [rests after the charge ended at the top](#resting-after-the-charge-ends); with the counter SOC estimator, also its own proof of a full pack |
 | `soc` | no pack voltage is known (a BMS SOC entity without estimator bindings or Deye controller) | the SOC is at or above `balance_soc_threshold` |
 
 The battery direction comes from the estimator's `current` (else `power`, or the `battery_power`
@@ -1735,26 +1736,47 @@ proven.
 ##### Resting after the charge ends
 
 An LFP pack whose charge ends at the top (the BMS cuts it off, or the constant-voltage tail runs out)
-relaxes below the top voltage, for example from 552 V to 540–545 V. Those minutes keep counting once
-**the same balance row run** has seen the pack at or above the top without discharging, and the charge
-has since tapered off (at most 2 A, or 100 W; idle counts). From then on a short recharge below the top
-counts too. The top is forgotten, and the hold restarts, when the balance rows end, the battery
-discharges, the voltage falls below 97 % of the top voltage (535 V for 552 V), or no definite reading
-arrives for `soc_max_age_seconds`. A restart or reload of Energy Compass forgets it too. A pack that
-never reached the top in a balance row proves nothing, however long it rests just below.
+relaxes below the top voltage, for example from 552 V to 533–545 V. Those minutes keep counting once
+**the same balance row run** has seen both of these:
+
+- the pack at or above the top without discharging for at least **5 minutes** without a break, and
+- the charge tapered off (at most 2 A, or 100 W; idle counts) **while still at the top**, for at least
+  **2 minutes**.
+
+A single reading at the top, followed by a cloud that takes the charge and the voltage away, therefore
+proves nothing. Nor does a charge that stops between two readings with the voltage already below the
+top: that balance does not complete and the next one tries again. From the proven end of the charge on,
+a short recharge below the top counts too.
+
+The top is forgotten, and the hold restarts, when the run of balance rows ends, the battery discharges
+for 3 minutes or more, the voltage falls below `balance_rest_voltage_percent` of the top voltage (95 %:
+524 V for 552 V), the top voltage changes, or no definite reading of the battery arrives for
+`soc_max_age_seconds`. While no plan can say whether a balance row is in force (it is being
+recalculated for the first time after a start, or is invalid), the top is kept for up to twice
+`refresh_minutes` (30 minutes by default), or `soc_max_age_seconds` if that is longer; those minutes
+give no reading of their own, and the hold itself still bridges only `soc_max_age_seconds`. The
+remembered top is stored, so a restart or reload of Energy Compass within these limits keeps it until
+the run of balance rows ends. A pack that never reached the top in a balance row proves nothing,
+however long it rests just below.
 
 ```mermaid
 flowchart TD
-    A[Balance row, no discharge,<br/>voltage at or above the top] --> B[Minute counts;<br/>top remembered]
-    B --> C{Voltage below the top?}
-    C -- no --> B
-    C -- "yes, still charging<br/>(never tapered)" --> D[Minute does not count]
-    D --> C
-    C -- "yes, charge tapered off<br/>(now or earlier)" --> E[Minute counts]
-    E --> C
-    B --> F[Row ends, discharge, below 97 %<br/>or readings lost: top forgotten]
-    E --> F
+    A[Balance row, no discharge,<br/>voltage at or above the top] --> B[Minute counts]
+    B --> C{"5 min at the top and<br/>charge tapered there for 2 min?"}
+    C -- no --> D{Voltage still at the top?}
+    D -- yes --> B
+    D -- no --> X[Minute does not count,<br/>hold restarts]
+    C -- yes --> E[Top remembered and stored:<br/>minutes down to the rest floor count]
+    E --> F[Row run ends, discharge for 3 min,<br/>below the rest floor or readings lost:<br/>top forgotten]
 ```
+
+##### Short discharge
+
+Once the pack is at the top in a balance row, or counts below it after the charge ended there, a
+discharge shorter than 3 minutes (a kettle, a noisy reading) pauses the hold: its time does not count,
+but the progress is kept. A discharge lasting 3
+minutes or more restarts the hold and forgets the top. A discharge below the rest floor does so at
+once.
 
 A reading that disproves the top restarts the hold. Only observed time counts: an unavailable or
 stale reading gives no credit, and two full readings more than `soc_max_age_seconds` apart restart the
@@ -3146,7 +3168,7 @@ series you give it.
 | --- | --- |
 | `complete` | Full reference coverage, all probes succeeded. |
 | `available_reference_horizon` | Source coverage shorter than the requested reference horizon; percentiles use what exists. |
-| `reference_horizon_uncovered` | Reserved in translations; not emitted by 0.1.47. |
+| `reference_horizon_uncovered` | Reserved in translations; not emitted by 0.1.48. |
 | `reference_probe_failed` | At least one reference probe failed or timed out. |
 | `short_source_coverage` | Price/forecast coverage ends before the requested planning horizon. |
 | `current_guidance_unavailable` | Current interval probe unknown; later windows may still be valid. |

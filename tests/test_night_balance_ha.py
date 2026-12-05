@@ -186,10 +186,49 @@ async def test_a_bms_cut_off_at_the_top_completes_on_the_relaxed_pack(
     _sources(hass)
     entry = await _setup(hass, _config(night_balancing=True, lfp_balance=True))
     await _minutes(hass, freezer, 5, volts=553, amps=-8.0)
-    await _minutes(hass, freezer, 1, volts=553, amps=-0.8)
-    await _minutes(hass, freezer, 60, volts=541, amps=0.0)
+    await _minutes(hass, freezer, 3, volts=553, amps=-0.8)
+    await _minutes(hass, freezer, 30, volts=538, amps=0.0)
+    await _minutes(hass, freezer, 1, volts=537, amps=5.5)
+    await _minutes(hass, freezer, 30, volts=538, amps=0.0)
     assert entry.runtime_data.balance_report()["night_completed"] is True
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_cloud_dip_in_a_pv_balance_does_not_complete(
+    recorder_mock, hass, enable_custom_integrations, freezer
+):
+    freezer.move_to(START)
+    _sources(hass)
+    entry = await _setup(hass, _config(night_balancing=True, lfp_balance=True))
+    await _minutes(hass, freezer, 6, volts=553, amps=-8.0)
+    await _minutes(hass, freezer, 1, volts=552, amps=-0.8)
+    await _minutes(hass, freezer, 70, volts=541, amps=0.0)
+    report = entry.runtime_data.balance_report()
+    assert report["last_completed"] is None
+    assert report["hold_progress_minutes"] == 0
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_reload_after_the_cut_off_completes(
+    recorder_mock, hass, hass_storage, enable_custom_integrations, freezer
+):
+    freezer.move_to(START)
+    _sources(hass)
+    entry = await _setup(hass, _config(night_balancing=True, lfp_balance=True))
+    await _minutes(hass, freezer, 5, volts=553, amps=-8.0)
+    await _minutes(hass, freezer, 3, volts=553, amps=-0.8)
+    await _minutes(hass, freezer, 20, volts=538, amps=0.0)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    stored = hass_storage[f"energy_compass.{entry.entry_id}.balance_top"]["data"]
+    assert stored["cut_off"] is True
+    freezer.tick(timedelta(minutes=3))
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await _minutes(hass, freezer, 40, volts=538, amps=0.0)
+    assert entry.runtime_data.balance_report()["night_completed"] is True
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    assert f"energy_compass.{entry.entry_id}.balance_top" not in hass_storage
 
 
 async def test_a_pack_idle_after_the_top_outside_a_balance_row_does_not_complete(

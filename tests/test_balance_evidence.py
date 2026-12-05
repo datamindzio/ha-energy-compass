@@ -8,15 +8,20 @@ import pytest
 
 from custom_components.energy_compass.balance_evidence import (
     balance_row_active,
+    balance_run_end,
     follow_top,
+    latch_from_store,
+    latch_to_store,
     night_report,
     top_reading,
 )
 from custom_components.energy_compass.balance_tracker import (
+    PAUSED,
     balance_settings,
     empty_state,
     observe,
     status,
+    valid_state,
 )
 
 TOP = 551.5
@@ -99,80 +104,184 @@ def test_only_charging_rows_are_evidence_eligible():
 
 
 GAP = timedelta(minutes=10)
+PLAN_GAP = timedelta(minutes=30)
 
 
-def _follow(samples):
+def _at(minute):
+    return START + timedelta(minutes=minute)
+
+
+def _follow(samples, **options):
     """Feed (row_active, voltage, discharging, tapered) a minute apart."""
     state, latch = empty_state(), None
     for minute, sample in enumerate(samples):
-        at = START + timedelta(minutes=minute)
-        reading, latch = follow_top(latch, at, *sample, TOP, GAP)
-        state = observe(state, reading, at, SETTINGS)
+        reading, latch = follow_top(
+            latch, _at(minute), *sample, TOP, GAP, max_plan_gap=PLAN_GAP, **options
+        )
+        state = observe(state, reading, _at(minute), SETTINGS)
     return state, latch
 
 
 CHARGING = (True, 553.0, False, False)
 TAPERED = (True, 553.0, False, True)
 RESTING = (True, 540.0, False, True)
+SPIKE = (True, 539.0, True, False)
+REPLANNING = (None, 540.0, False, True)
+# Seven minutes at the top, the last two with the charge tapered off.
+CUT_OFF = [CHARGING] * 5 + [TAPERED] * 3
 
 
 def test_a_bms_cut_off_at_the_top_completes_on_the_relaxed_pack():
-    state, _ = _follow([CHARGING] * 5 + [TAPERED] + [RESTING] * 60)
-    assert state["last_completed_at"] == (START + timedelta(minutes=60)).isoformat()
+    state, _ = _follow(CUT_OFF + [(True, 538.0, False, True)] * 60)
+    assert state["last_completed_at"] == _at(60).isoformat()
 
 
-def test_a_cut_off_between_two_readings_completes():
-    # The current stops from charging within a minute: no tapered reading at the top.
-    state, _ = _follow([CHARGING] * 5 + [RESTING] * 60)
-    assert state["last_completed_at"] is not None
+@pytest.mark.parametrize(
+    "at_the_top",
+    [
+        # A cloud takes the charge away and the voltage with it.
+        [CHARGING] * 10,
+        # A minute of taper is no tail of the charge.
+        [CHARGING] * 10 + [TAPERED] * 2,
+        # Tapered, but not long enough at the top.
+        [CHARGING] + [TAPERED] * 3,
+        # The top was left in between.
+        [TAPERED] * 4 + [(True, 549.0, False, False)] + [TAPERED] * 4,
+    ],
+    ids=["cloud dip", "short taper", "short dwell", "dwell broken"],
+)
+def test_no_cut_off_without_a_taper_after_a_dwell_at_the_top(at_the_top):
+    state, latch = _follow(at_the_top + [RESTING] * 70)
+    assert latch is None
+    assert state["last_completed_at"] is None
+    assert state["hold_started_at"] is None
 
 
 def test_a_recharge_pulse_after_the_cut_off_keeps_counting():
     pulse = (True, 548.0, False, False)
-    state, _ = _follow([CHARGING, RESTING] + [RESTING, pulse] * 35)
+    state, _ = _follow(CUT_OFF + [RESTING, pulse] * 35)
     assert state["last_completed_at"] is not None
 
 
-def test_charging_below_the_top_does_not_count_before_the_cut_off():
+def test_charging_below_the_top_does_not_count():
     reading, latch = follow_top(None, START, *CHARGING, TOP, GAP)
     assert reading == 100
-    reading, latch = follow_top(latch, START, True, 545.0, False, False, TOP, GAP)
-    assert reading == -inf
-    assert latch is not None and not latch.cut_off
+    reading, latch = follow_top(latch, _at(1), True, 545.0, False, False, TOP, GAP)
+    assert reading == -inf and latch is None
+
+
+@pytest.mark.parametrize(
+    ("percent", "rest", "completes"),
+    [(0.95, 533.0, True), (0.95, 523.0, False), (0.97, 533.0, False)],
+)
+def test_the_rest_floor(percent, rest, completes):
+    samples = CUT_OFF + [(True, rest, False, True)] * 60
+    state, _ = _follow(samples, rest_fraction=percent)
+    assert (state["last_completed_at"] is not None) is completes
+
+
+def test_one_spike_pauses_the_hold_and_it_still_completes():
+    samples = CUT_OFF + [RESTING] * 30 + [SPIKE] + [RESTING] * 30
+    state, _ = _follow(samples[:61])
+    assert state["last_completed_at"] is None
+    state, _ = _follow(samples)
+    # The minute of the spike does not count.
+    assert state["last_completed_at"] == _at(61).isoformat()
+
+
+def test_a_paused_hold_stands_still():
+    state = observe(empty_state(), 100, START, SETTINGS)
+    for minute in range(1, 60):
+        state = observe(state, 100, _at(minute), SETTINGS)
+    state = observe(state, PAUSED, _at(60), SETTINGS)
+    assert valid_state(state)
+    report = status(state, _at(65), SETTINGS)
+    assert report["phase"] == "holding" and report["hold_progress_minutes"] == 59
+    state = observe(state, 100, _at(61), SETTINGS)
+    assert "paused_at" not in state
+    assert state["last_completed_at"] == _at(61).isoformat()
 
 
 @pytest.mark.parametrize(
     "broken",
     [
-        (False, 540.0, False, True),
-        (True, 540.0, True, False),
-        (True, 534.0, False, True),
+        [(False, 540.0, False, True)],
+        [SPIKE] * 4,
+        [(True, 523.0, False, True)],
+        [(True, 523.0, True, False)],
     ],
-    ids=["row ended", "discharging", "below the floor"],
+    ids=["row ended", "lasting discharge", "below the floor", "sagging discharge"],
 )
 def test_the_latch_is_forgotten(broken):
-    state, latch = _follow([CHARGING, RESTING, broken])
+    state, latch = _follow(CUT_OFF + [RESTING] + broken)
     assert latch is None
     assert state["hold_started_at"] is None
-    state, _ = _follow([CHARGING, RESTING, broken] + [RESTING] * 70)
+    state, _ = _follow(CUT_OFF + [RESTING] + broken + [RESTING] * 70)
     assert state["last_completed_at"] is None
+
+
+def test_a_short_discharge_keeps_the_latch():
+    state, latch = _follow(CUT_OFF + [RESTING] + [SPIKE] * 3 + [RESTING] * 70)
+    assert latch.cut_off
+    assert state["last_completed_at"] is not None
 
 
 def test_idle_below_a_top_never_seen_in_a_row_does_not_count():
     outside = (False, 553.0, False, True)
-    state, latch = _follow([outside] * 3 + [RESTING] * 70)
+    state, latch = _follow([outside] * 10 + [RESTING] * 70)
     assert latch is None
     assert state["last_completed_at"] is None
 
 
 def test_unknown_readings_keep_the_latch_only_up_to_the_gap():
-    _, latch = _follow([CHARGING, RESTING])
+    _, latch = _follow(CUT_OFF + [RESTING])
     at = latch.seen_at
-    for unknown in ((None, 540.0, False, True), (True, None, None, None)):
+    for unknown in ((True, None, False, True), (True, 540.0, None, None)):
         reading, kept = follow_top(latch, at + GAP, *unknown, TOP, GAP)
-        assert reading is None and kept == latch
-    reading, kept = follow_top(latch, at + GAP * 2, *RESTING, TOP, GAP)
+        assert reading is None and kept.cut_off
+    reading, kept = follow_top(kept, at + GAP * 2, *RESTING, TOP, GAP)
     assert reading == -inf and kept is None
+
+
+@pytest.mark.parametrize(("minutes", "kept"), [(25, True), (35, False)])
+def test_a_missing_plan_keeps_the_latch_up_to_the_plan_gap(minutes, kept):
+    _, latch = _follow(CUT_OFF + [RESTING] + [REPLANNING] * minutes)
+    assert (latch is not None and latch.cut_off) is kept
+
+
+def test_a_long_replanning_does_not_cost_the_balance():
+    state, _ = _follow(CUT_OFF + [REPLANNING] * 15 + [RESTING] * 61)
+    assert state["last_completed_at"] is not None
+
+
+def test_the_latch_expires_with_the_run_of_balance_rows():
+    _, latch = _follow(CUT_OFF + [RESTING], run_end=_at(20))
+    assert latch.expires_at == _at(20)
+    reading, latch = follow_top(latch, _at(20), *REPLANNING, TOP, GAP)
+    assert reading == -inf and latch is None
+
+
+def test_another_top_voltage_forgets_the_latch():
+    _, latch = _follow(CUT_OFF)
+    reading, latch = follow_top(latch, _at(8), *RESTING, TOP + 1, GAP)
+    assert reading == -inf and latch is None
+
+
+def test_the_latch_survives_the_store():
+    _, latch = _follow(CUT_OFF + [RESTING], run_end=_at(500))
+    assert latch_from_store(latch_to_store(latch)) == latch
+    for raw in (None, {}, "x", {**latch_to_store(latch), "seen_at": "2026-12-05"}):
+        assert latch_from_store(raw) is None
+    assert latch_to_store(None) == {}
+
+
+def test_run_end():
+    def row(first, last, **extra):
+        return _row(start=_at(first).isoformat(), end=_at(last).isoformat(), **extra)
+
+    rows = [row(0, 60), row(60, 120), row(180, 240)]
+    assert balance_run_end(rows, _at(5), night_balancing=False) == _at(120)
+    assert balance_run_end(rows, _at(150), night_balancing=False) is None
 
 
 def test_a_completed_night_serves_the_weekly_balance():
