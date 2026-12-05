@@ -2709,7 +2709,8 @@ tygodniowy ani nocny, się nie zakończy, choć <code>completion_evidence</code>
 przełącznik „Nocne balansowanie” pokazują wtedy <code>completion_missing_source: battery_direction</code>
 (inaczej <code>null</code>), a przy włączonym nocnym balansowaniu lub <code>lfp_balance</code> zgłoszenie w Naprawach mówi
 o tym, dopóki źródło się nie znajdzie: podepnij źródło prądu lub mocy albo włącz jeden z tych sensorów
-urządzenia. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC 100 % nigdy nie
+urządzenia. Wyładowanie albo wyłączenie wpisu integracji usuwa to zgłoszenie. Napięcie i prąd są
+czytane co minutę i przy każdym przeliczeniu. Sam SOC 100 % nigdy nie
 kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną, przy bezczynnej albo
 opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze uruchomienie nie
 odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.</p>
@@ -2733,9 +2734,10 @@ napięcia pełnej baterii (95 %: 524 V dla 552 V), zmienia się napięcie pełne
 wiersz balansu (jest liczony po raz pierwszy po starcie albo jest niepoprawny), góra jest pamiętana do
 dwukrotności <code>refresh_minutes</code> (domyślnie 30 minut) albo <code>soc_max_age_seconds</code>, jeśli to dłużej; te
 minuty nie dają własnego odczytu, a samo trzymanie nadal przeczeka tylko <code>soc_max_age_seconds</code>.
-Zapamiętana góra jest zapisywana, więc restart lub przeładowanie Energy Compass mieszczące się w tych
-granicach zachowuje ją do końca ciągu wierszy balansu. Pakiet, który nie dotarł na górę w wierszu
-balansu, niczego nie dowodzi, choćby długo spoczywał tuż poniżej.</p>
+Zapamiętana góra jest zapisywana, więc restart lub przeładowanie Energy Compass zachowuje ją, w tych
+granicach, do końca ciągu wierszy balansu; jeśli integracja wraca później niż <code>soc_max_age_seconds</code> po
+ostatnim odczycie, góra przepada. Pakiet, który nie dotarł na górę w wierszu balansu, niczego nie
+dowodzi, choćby długo spoczywał tuż poniżej.</p>
 <figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-c22b4f118207-dark.svg"><img src="assets/diagrams/diagram-c22b4f118207.svg" alt="Diagram 11" loading="lazy"></picture></figure>
 <h5 id="krótkie-rozładowanie">Krótkie rozładowanie</h5>
 <p>Gdy pakiet jest na górze w wierszu balansu albo liczy się poniżej niej po zakończeniu ładowania na

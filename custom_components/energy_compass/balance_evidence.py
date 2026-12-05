@@ -167,9 +167,10 @@ def _expired(
         return True
     if latch.expires_at is not None and at >= latch.expires_at:
         return True
-    if row_active is None:
-        return at - latch.row_seen_at > max_plan_gap
-    return at - latch.seen_at > max_gap
+    # Also without a plan: a restart longer than the gap observed no battery.
+    if at - latch.seen_at > max_gap:
+        return True
+    return row_active is None and at - latch.row_seen_at > max_plan_gap
 
 
 def follow_top(

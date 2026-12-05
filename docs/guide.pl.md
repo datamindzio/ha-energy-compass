@@ -1771,7 +1771,8 @@ tygodniowy ani nocny, się nie zakończy, choć `completion_evidence` pokazuje `
 przełącznik „Nocne balansowanie” pokazują wtedy `completion_missing_source: battery_direction`
 (inaczej `null`), a przy włączonym nocnym balansowaniu lub `lfp_balance` zgłoszenie w Naprawach mówi
 o tym, dopóki źródło się nie znajdzie: podepnij źródło prądu lub mocy albo włącz jeden z tych sensorów
-urządzenia. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC 100 % nigdy nie
+urządzenia. Wyładowanie albo wyłączenie wpisu integracji usuwa to zgłoszenie. Napięcie i prąd są
+czytane co minutę i przy każdym przeliczeniu. Sam SOC 100 % nigdy nie
 kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną, przy bezczynnej albo
 opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze uruchomienie nie
 odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.
@@ -1798,9 +1799,10 @@ napięcia pełnej baterii (95 %: 524 V dla 552 V), zmienia się napięcie pełne
 wiersz balansu (jest liczony po raz pierwszy po starcie albo jest niepoprawny), góra jest pamiętana do
 dwukrotności `refresh_minutes` (domyślnie 30 minut) albo `soc_max_age_seconds`, jeśli to dłużej; te
 minuty nie dają własnego odczytu, a samo trzymanie nadal przeczeka tylko `soc_max_age_seconds`.
-Zapamiętana góra jest zapisywana, więc restart lub przeładowanie Energy Compass mieszczące się w tych
-granicach zachowuje ją do końca ciągu wierszy balansu. Pakiet, który nie dotarł na górę w wierszu
-balansu, niczego nie dowodzi, choćby długo spoczywał tuż poniżej.
+Zapamiętana góra jest zapisywana, więc restart lub przeładowanie Energy Compass zachowuje ją, w tych
+granicach, do końca ciągu wierszy balansu; jeśli integracja wraca później niż `soc_max_age_seconds` po
+ostatnim odczycie, góra przepada. Pakiet, który nie dotarł na górę w wierszu balansu, niczego nie
+dowodzi, choćby długo spoczywał tuż poniżej.
 
 ```mermaid
 flowchart TD

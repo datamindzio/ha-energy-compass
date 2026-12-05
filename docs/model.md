@@ -282,25 +282,26 @@ A full anchor is set after a continuous hold (`full_hold_seconds`, at least 1 h,
 
 ## LFP balance
 
-`lfp_balance` adds one optional binary hold window to the dispatch problem so a lithium iron
-phosphate pack can periodically sit at full SOC long enough for its BMS to re-anchor cell voltages.
-The tracker (`balance_tracker.py`) runs unconditionally, independent of whether `lfp_balance` is
-on; the setting only controls whether `runtime.py` turns the tracker's phase into candidate windows
-for the solver. Where a pack voltage is known, the reading it takes is not the SOC but the
-top-of-charge evidence of `balance_evidence.py`: a `CHARGE_PV` or `CHARGE_GRID` balance row of the
-published plan in force, `V ≥ V_top` (`balance_top_voltage`; 0: the estimator's `full_min_voltage`,
-else the controller's `voltage_grid_charge_ceiling × 10`) and no discharge, plus the estimator's own
-full proof under the counter SOC estimator. Once the same run of balance rows has held `V ≥ V_top`
-without a discharge for 5 minutes, the last 2 or more of them with the charge tapered off (at most 2 A
-or 100 W), readings with `V ≥ r·V_top` (`r = balance_rest_voltage_percent / 100`, default 0.95) and no
-discharge count as well. A discharge shorter than 3 minutes at the top, or while counting below it, pauses the hold
-(the time is not counted, `paused_at` in the tracker state). The end of the run, a discharge of 3
-minutes or more, `V < r·V_top` or `soc_max_age_seconds` without a definite reading of the battery
-forget the top; without a plan that can say whether a row is in force it is kept for
+`lfp_balance` adds one optional binary hold window to the dispatch problem so a lithium iron phosphate
+pack can periodically sit at full SOC long enough for its BMS to re-anchor cell voltages. The tracker
+(`balance_tracker.py`) runs unconditionally, independent of whether `lfp_balance` is on; the setting
+only controls whether `runtime.py` turns the tracker's phase into candidate windows for the solver.
+Where a pack voltage is known, the reading it takes is not the SOC but the top-of-charge evidence of
+`balance_evidence.py`: a `CHARGE_PV` or `CHARGE_GRID` balance row of the published plan in force,
+`V ≥ V_top` (`balance_top_voltage`; 0: the estimator's `full_min_voltage`, else the controller's
+`voltage_grid_charge_ceiling × 10`) and no discharge, plus the estimator's own full proof under the
+counter SOC estimator. Once the same run of balance rows has held `V ≥ V_top` without a discharge for
+5 minutes, the last 2 or more of them with the charge tapered off (at most 2 A or 100 W), readings
+with `V ≥ r·V_top` (`r = balance_rest_voltage_percent / 100`, default 0.95) and no discharge count as
+well. A discharge shorter than 3 minutes at the top, or while counting below it, pauses the hold (the
+time is not counted, `paused_at` in the tracker state). The end of the run, a discharge of 3 minutes
+or more, `V < r·V_top` or `soc_max_age_seconds` without a definite reading of the battery forget the
+top; without a plan that can say whether a row is in force it is kept for
 `max(soc_max_age_seconds, 2·refresh_minutes)`. The remembered top is stored per entry and survives a
-restart within these limits, never beyond the end of the run. Without any pack voltage it takes the SOC;
-with a voltage but no battery current or power to show the direction, nothing counts
-(`completion_missing_source`, and a Repairs issue while a balance is wanted).
+restart that comes back within `soc_max_age_seconds` of the last reading, never beyond the end of the
+run. Without any pack voltage it takes the SOC; with a voltage but no battery current or power to show
+the direction, nothing counts (`completion_missing_source`, and a Repairs issue while a balance is
+wanted, removed when the entry is unloaded or disabled).
 
 `engine/balance.candidate_windows` proposes hour-aligned windows `c` of consecutive slots long
 enough to cover `balance_hold_minutes`. While the phase is `due`, only starts within the next 24 h
