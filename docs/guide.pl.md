@@ -924,10 +924,11 @@ można wyłączyć opcją **Prezentacja → Włącz encje kosztów**, znaczniki 
 głębokość elastycznego zużycia**. Balansowanie baterii jest domyślnie wyłączone i włącza się je
 ustawieniem **LFP balance**; jego atrybuty to `last_completed`, `next_due`, `days_overdue`,
 `planned_start`, `planned_end`, `planned_mode`, `pv_series`, `hold_progress_minutes`, `hold_required_minutes`,
-`threshold_percent`, `completion_evidence`, `night_balancing`, `night_window_start`, `night_window_end`,
+`threshold_percent`, `completion_evidence`, `completion_missing_source`, `night_balancing`, `night_window_start`, `night_window_end`,
 `night_window_active` i `night_completed`. Przełącznik **Nocne balansowanie** ma atrybuty
 `night_balance_start`, `night_balance_end`, `night_window_start`, `night_window_end`,
-`night_window_active`, `night_completed`, `last_completed` i `completion_evidence`, więc te same fakty
+`night_window_active`, `night_completed`, `last_completed`, `completion_evidence` i
+`completion_missing_source`, więc te same fakty
 są dostępne także przy wyłączonym balansowaniu LFP.
 
 ### Reguła dostępności
@@ -1759,19 +1760,45 @@ Co to udowadnia, zależy od tego, co instalacja potrafi odczytać (atrybut `comp
 
 | `completion_evidence` | Kiedy | Minuta liczy się, gdy |
 | --- | --- | --- |
-| `voltage` | znane jest napięcie pakietu: powiązanie `voltage` estymatora, a bez niego sensor napięcia baterii urządzenia sterownika Deye | obowiązuje wiersz planu z `balance_hold`, napięcie jest na/ponad napięciem pełnej baterii i bateria się nie rozładowuje (prąd powyżej 0,5 A lub moc powyżej 100 W to rozładowanie); przy estymatorze SOC z liczników także jego własny dowód pełnego pakietu |
+| `voltage` | znane jest napięcie pakietu: powiązanie `voltage` estymatora, a bez niego sensor napięcia baterii urządzenia sterownika Deye | obowiązuje wiersz planu z `balance_hold` (`CHARGE_PV` lub `CHARGE_GRID`), bateria się nie rozładowuje (prąd powyżej 0,5 A lub moc powyżej 100 W to rozładowanie) i napięcie jest na/ponad napięciem pełnej baterii albo pakiet [spoczywa po zakończeniu ładowania na górze](#spoczynek-po-zakończeniu-ładowania); przy estymatorze SOC z liczników także jego własny dowód pełnego pakietu |
 | `soc` | napięcie pakietu nie jest znane (encja SOC z BMS bez powiązań estymatora i bez sterownika Deye) | SOC jest na/ponad `balance_soc_threshold` |
 
 Kierunek baterii pochodzi z powiązania `current` estymatora (a bez niego `power` lub pomiaru
-`battery_power`), a bez nich z sensora `battery_current` (lub `battery_power`) urządzenia sterownika;
-bez żadnego nic się nie liczy, więc żaden balans, tygodniowy ani nocny, się nie zakończy, choć
-`completion_evidence` pokazuje `voltage`: podepnij źródło prądu lub mocy albo włącz jeden z tych
-sensorów urządzenia. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC
-100 % nigdy nie kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną, przy
-bezczynnej albo opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze
-uruchomienie nie odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.
-Obniż `balance_top_voltage`, jeśli Twój pakiet po zakończeniu ładowania przez BMS spoczywa poniżej
-wartości domyślnej.
+`battery_power`), a bez nich z sensora `battery_current` (lub `battery_power`) urządzenia sterownika,
+jeśli istnieje dokładnie jeden sensor danego rodzaju. Bez żadnego nic się nie liczy, więc żaden balans,
+tygodniowy ani nocny, się nie zakończy, choć `completion_evidence` pokazuje `voltage`. Sensor i
+przełącznik „Nocne balansowanie” pokazują wtedy `completion_missing_source: battery_direction`
+(inaczej `null`), a przy włączonym nocnym balansowaniu lub `lfp_balance` zgłoszenie w Naprawach mówi
+o tym, dopóki źródło się nie znajdzie: podepnij źródło prądu lub mocy albo włącz jeden z tych sensorów
+urządzenia. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC 100 % nigdy nie
+kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną, przy bezczynnej albo
+opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze uruchomienie nie
+odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.
+
+##### Spoczynek po zakończeniu ładowania
+
+Pakiet LFP, którego ładowanie kończy się na górze (odcina je BMS albo wygasa faza stałego napięcia),
+opada poniżej napięcia pełnej baterii, na przykład z 552 V do 540–545 V. Te minuty nadal się liczą, gdy
+**w tym samym ciągu wierszy balansu** pakiet był na/ponad górą bez rozładowania, a ładowanie od tego
+czasu wygasło (najwyżej 2 A lub 100 W; bezczynność się liczy). Od tej chwili krótkie doładowanie poniżej
+góry też się liczy. Góra zostaje zapomniana, a trzymanie zaczyna się od nowa, gdy kończą się wiersze
+balansu, bateria się rozładowuje, napięcie spada poniżej 97 % napięcia pełnej baterii (535 V dla 552 V)
+albo przez `soc_max_age_seconds` nie ma jednoznacznego odczytu. Zapomina ją też restart lub
+przeładowanie Energy Compass. Pakiet, który nie dotarł na górę w wierszu balansu, niczego nie dowodzi,
+choćby długo spoczywał tuż poniżej.
+
+```mermaid
+flowchart TD
+    A[Wiersz balansu, bez rozładowania,<br/>napięcie na lub ponad górą] --> B[Minuta się liczy;<br/>góra zapamiętana]
+    B --> C{Napięcie poniżej góry?}
+    C -- nie --> B
+    C -- "tak, nadal się ładuje<br/>(nigdy nie wygasło)" --> D[Minuta się nie liczy]
+    D --> C
+    C -- "tak, ładowanie wygasło<br/>(teraz lub wcześniej)" --> E[Minuta się liczy]
+    E --> C
+    B --> F[Koniec wierszy, rozładowanie, poniżej 97 %<br/>lub brak odczytów: góra zapomniana]
+    E --> F
+```
 
 Odczyt zaprzeczający pełnej baterii resetuje trzymanie. Liczy się tylko zaobserwowany czas: niedostępny
 lub nieaktualny odczyt nie daje zaliczenia, a dwa pełne odczyty odległe o więcej niż `soc_max_age_seconds` zaczynają
@@ -1841,7 +1868,8 @@ Przy włączonym przełączniku:
   naładować do pełna, ładuje, ile się da. Od okna sięgającego poza horyzont jeszcze niczego się nie wymaga.
 - Plan po oknie startuje od pełnej baterii. Od pierwszego okna energia może przekroczyć `soc_ceiling`
   poniżej 100 %; po wyłączeniu przy baterii ponad sufitem jest to dozwolone jeszcze 36 godzin, gdy
-  bateria się rozładowuje.
+  bateria się rozładowuje, niezależnie od sposobu wyłączenia (przełącznik albo zapis w opcjach lub
+  rekonfiguracji).
 - Tygodniowe okno balansu nie jest szukane. Zakończona noc to to samo zakończenie, z którego korzysta
   licznik tygodniowy.
 

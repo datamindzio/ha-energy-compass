@@ -1522,10 +1522,11 @@ można wyłączyć opcją <strong>Prezentacja → Włącz encje kosztów</strong
 głębokość elastycznego zużycia</strong>. Balansowanie baterii jest domyślnie wyłączone i włącza się je
 ustawieniem <strong>LFP balance</strong>; jego atrybuty to <code>last_completed</code>, <code>next_due</code>, <code>days_overdue</code>,
 <code>planned_start</code>, <code>planned_end</code>, <code>planned_mode</code>, <code>pv_series</code>, <code>hold_progress_minutes</code>, <code>hold_required_minutes</code>,
-<code>threshold_percent</code>, <code>completion_evidence</code>, <code>night_balancing</code>, <code>night_window_start</code>, <code>night_window_end</code>,
+<code>threshold_percent</code>, <code>completion_evidence</code>, <code>completion_missing_source</code>, <code>night_balancing</code>, <code>night_window_start</code>, <code>night_window_end</code>,
 <code>night_window_active</code> i <code>night_completed</code>. Przełącznik <strong>Nocne balansowanie</strong> ma atrybuty
 <code>night_balance_start</code>, <code>night_balance_end</code>, <code>night_window_start</code>, <code>night_window_end</code>,
-<code>night_window_active</code>, <code>night_completed</code>, <code>last_completed</code> i <code>completion_evidence</code>, więc te same fakty
+<code>night_window_active</code>, <code>night_completed</code>, <code>last_completed</code>, <code>completion_evidence</code> i
+<code>completion_missing_source</code>, więc te same fakty
 są dostępne także przy wyłączonym balansowaniu LFP.</p>
 <h3 id="reguła-dostępności">Reguła dostępności</h3>
 <figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-2f6bcf12dd4c-dark.svg"><img src="assets/diagrams/diagram-2f6bcf12dd4c.svg" alt="Diagram 4" loading="lazy"></picture></figure>
@@ -2687,7 +2688,7 @@ Co to udowadnia, zależy od tego, co instalacja potrafi odczytać (atrybut <code
 <tr>
 <td><code>voltage</code></td>
 <td>znane jest napięcie pakietu: powiązanie <code>voltage</code> estymatora, a bez niego sensor napięcia baterii urządzenia sterownika Deye</td>
-<td>obowiązuje wiersz planu z <code>balance_hold</code>, napięcie jest na/ponad napięciem pełnej baterii i bateria się nie rozładowuje (prąd powyżej 0,5 A lub moc powyżej 100 W to rozładowanie); przy estymatorze SOC z liczników także jego własny dowód pełnego pakietu</td>
+<td>obowiązuje wiersz planu z <code>balance_hold</code> (<code>CHARGE_PV</code> lub <code>CHARGE_GRID</code>), bateria się nie rozładowuje (prąd powyżej 0,5 A lub moc powyżej 100 W to rozładowanie) i napięcie jest na/ponad napięciem pełnej baterii albo pakiet <a href="#spoczynek-po-zakończeniu-ładowania">spoczywa po zakończeniu ładowania na górze</a>; przy estymatorze SOC z liczników także jego własny dowód pełnego pakietu</td>
 </tr>
 <tr>
 <td><code>soc</code></td>
@@ -2697,15 +2698,27 @@ Co to udowadnia, zależy od tego, co instalacja potrafi odczytać (atrybut <code
 </tbody>
 </table></section>
 <p>Kierunek baterii pochodzi z powiązania <code>current</code> estymatora (a bez niego <code>power</code> lub pomiaru
-<code>battery_power</code>), a bez nich z sensora <code>battery_current</code> (lub <code>battery_power</code>) urządzenia sterownika;
-bez żadnego nic się nie liczy, więc żaden balans, tygodniowy ani nocny, się nie zakończy, choć
-<code>completion_evidence</code> pokazuje <code>voltage</code>: podepnij źródło prądu lub mocy albo włącz jeden z tych
-sensorów urządzenia. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC
-100 % nigdy nie kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną, przy
-bezczynnej albo opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze
-uruchomienie nie odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.
-Obniż <code>balance_top_voltage</code>, jeśli Twój pakiet po zakończeniu ładowania przez BMS spoczywa poniżej
-wartości domyślnej.</p>
+<code>battery_power</code>), a bez nich z sensora <code>battery_current</code> (lub <code>battery_power</code>) urządzenia sterownika,
+jeśli istnieje dokładnie jeden sensor danego rodzaju. Bez żadnego nic się nie liczy, więc żaden balans,
+tygodniowy ani nocny, się nie zakończy, choć <code>completion_evidence</code> pokazuje <code>voltage</code>. Sensor i
+przełącznik „Nocne balansowanie” pokazują wtedy <code>completion_missing_source: battery_direction</code>
+(inaczej <code>null</code>), a przy włączonym nocnym balansowaniu lub <code>lfp_balance</code> zgłoszenie w Naprawach mówi
+o tym, dopóki źródło się nie znajdzie: podepnij źródło prądu lub mocy albo włącz jeden z tych sensorów
+urządzenia. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC 100 % nigdy nie
+kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną, przy bezczynnej albo
+opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze uruchomienie nie
+odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.</p>
+<h5 id="spoczynek-po-zakończeniu-ładowania">Spoczynek po zakończeniu ładowania</h5>
+<p>Pakiet LFP, którego ładowanie kończy się na górze (odcina je BMS albo wygasa faza stałego napięcia),
+opada poniżej napięcia pełnej baterii, na przykład z 552 V do 540–545 V. Te minuty nadal się liczą, gdy
+<strong>w tym samym ciągu wierszy balansu</strong> pakiet był na/ponad górą bez rozładowania, a ładowanie od tego
+czasu wygasło (najwyżej 2 A lub 100 W; bezczynność się liczy). Od tej chwili krótkie doładowanie poniżej
+góry też się liczy. Góra zostaje zapomniana, a trzymanie zaczyna się od nowa, gdy kończą się wiersze
+balansu, bateria się rozładowuje, napięcie spada poniżej 97 % napięcia pełnej baterii (535 V dla 552 V)
+albo przez <code>soc_max_age_seconds</code> nie ma jednoznacznego odczytu. Zapomina ją też restart lub
+przeładowanie Energy Compass. Pakiet, który nie dotarł na górę w wierszu balansu, niczego nie dowodzi,
+choćby długo spoczywał tuż poniżej.</p>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-01c13aa0da98-dark.svg"><img src="assets/diagrams/diagram-01c13aa0da98.svg" alt="Diagram 11" loading="lazy"></picture></figure>
 <p>Odczyt zaprzeczający pełnej baterii resetuje trzymanie. Liczy się tylko zaobserwowany czas: niedostępny
 lub nieaktualny odczyt nie daje zaliczenia, a dwa pełne odczyty odległe o więcej niż <code>soc_max_age_seconds</code> zaczynają
 trzymanie od nowa od późniejszego z nich (trzymanie, którego ostatni pełny odczyt jest starszy,
@@ -2765,7 +2778,7 @@ Ustawienia <strong>Bateria</strong> zawierają ten sam przełącznik i okno:</p>
 </tr>
 </tbody>
 </table></section>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-c3ab64772453-dark.svg"><img src="assets/diagrams/diagram-c3ab64772453.svg" alt="Diagram 11" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-c3ab64772453-dark.svg"><img src="assets/diagrams/diagram-c3ab64772453.svg" alt="Diagram 12" loading="lazy"></picture></figure>
 <p>Przy włączonym przełączniku:</p>
 <ul>
 <li>Każdy przedział, którego środek leży w oknie, jest wymuszonym ładowaniem balansującym. Okno trzyma się
@@ -2780,7 +2793,8 @@ Ustawienia <strong>Bateria</strong> zawierają ten sam przełącznik i okno:</p>
   naładować do pełna, ładuje, ile się da. Od okna sięgającego poza horyzont jeszcze niczego się nie wymaga.</li>
 <li>Plan po oknie startuje od pełnej baterii. Od pierwszego okna energia może przekroczyć <code>soc_ceiling</code>
   poniżej 100 %; po wyłączeniu przy baterii ponad sufitem jest to dozwolone jeszcze 36 godzin, gdy
-  bateria się rozładowuje.</li>
+  bateria się rozładowuje, niezależnie od sposobu wyłączenia (przełącznik albo zapis w opcjach lub
+  rekonfiguracji).</li>
 <li>Tygodniowe okno balansu nie jest szukane. Zakończona noc to to samo zakończenie, z którego korzysta
   licznik tygodniowy.</li>
 </ul>
@@ -2941,7 +2955,7 @@ powrót do mediany następuje przy najbliższym okresowym przeliczeniu (<code>re
 </tbody>
 </table></section>
 <h3 id="zwolnienie-przy-zmianie-strategii">Zwolnienie przy zmianie strategii</h3>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-5f066db1a147-dark.svg"><img src="assets/diagrams/diagram-5f066db1a147.svg" alt="Diagram 12" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-5f066db1a147-dark.svg"><img src="assets/diagrams/diagram-5f066db1a147.svg" alt="Diagram 13" loading="lazy"></picture></figure>
 <p>Zmiana strategii to <strong>reset</strong>: przeniesione zobowiązanie trybu jest zwalniane, aby nowa strategia
 nie utknęła w minimalnym czasie starego trybu. Trwający epizod eksportu jest zachowany, żeby jego
 próg nie został naliczony dwa razy.</p>
@@ -2950,7 +2964,7 @@ próg nie został naliczony dwa razy.</p>
 wybiera jedną strategię na dobę. Działa o <strong>14:05</strong> (po publikacji cen RCE na następny dzień i
 Solcast), ponawia co godzinę do <strong>20:00</strong>, jeśli brak cen na jutro, a przy starcie Home Assistant
 dokańcza przerwany zapis.</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-af06a9a9d333-dark.svg"><img src="assets/diagrams/diagram-af06a9a9d333.svg" alt="Diagram 13" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-af06a9a9d333-dark.svg"><img src="assets/diagrams/diagram-af06a9a9d333.svg" alt="Diagram 14" loading="lazy"></picture></figure>
 <section class="table-scroll"><table>
 <thead>
 <tr>
@@ -3061,7 +3075,7 @@ nie odpowiada przez 30 sekund, nie wstrzymuje pozostałych. Usunięcie celów na
 powiadomienia.</p>
 <h3 id="jak-zapada-decyzja-o-powiadomieniu">Jak zapada decyzja o powiadomieniu</h3>
 <p>Integracja ogląda opublikowany plan przy każdej jego aktualizacji i raz na minutę.</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-369d0ef66ec0-dark.svg"><img src="assets/diagrams/diagram-369d0ef66ec0.svg" alt="Diagram 14" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-369d0ef66ec0-dark.svg"><img src="assets/diagrams/diagram-369d0ef66ec0.svg" alt="Diagram 15" loading="lazy"></picture></figure>
 <ul>
 <li>Gdy kwalifikują się i <code>LIMIT</code>, i okno korzystne, wygrywa <code>LIMIT</code>.</li>
 <li>Okno nakładające się na zapamiętane to to samo okno: przeliczenia i zmiany BOOST/CHEAP je
@@ -3261,7 +3275,7 @@ jest wycofywany i zostanie usunięty w późniejszym wydaniu. Działa, dopóki n
 integracja; gdy wysyła integracja, milknie, bo wysyła tylko wtedy, gdy
 <code>notification_preferences.notify_enabled</code> w planie jest <code>true</code>. Konfiguracja:
 <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/installation.md#blueprint-deprecated">przewodnik instalacji</a> (EN).</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-d7f8dd1c26f0-dark.svg"><img src="assets/diagrams/diagram-d7f8dd1c26f0.svg" alt="Diagram 15" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-d7f8dd1c26f0-dark.svg"><img src="assets/diagrams/diagram-d7f8dd1c26f0.svg" alt="Diagram 16" loading="lazy"></picture></figure>
 <p>Akcja dostaje <code>notification_title</code>, <code>notification_message</code> i <code>event_kind</code>.</p>
 <section class="table-scroll"><table>
 <thead>
@@ -3630,7 +3644,7 @@ działa przy każdym odświeżeniu Energy Compass. Wpis w dzienniku zdarzeń pod
 </tbody>
 </table></section>
 <h3 id="tryby">Tryby</h3>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-f94a4325859e-dark.svg"><img src="assets/diagrams/diagram-f94a4325859e.svg" alt="Diagram 16" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-f94a4325859e-dark.svg"><img src="assets/diagrams/diagram-f94a4325859e.svg" alt="Diagram 17" loading="lazy"></picture></figure>
 <p><strong>Auto</strong> zapisuje; <strong>Simulation</strong> oblicza wszystkie cele i zapisuje je w <code>runtime</code>, nie dotykając
 falownika; <strong>Off</strong> zwalnia sterowanie. Przejście z Auto do Off raz przywraca profil bazowy, potwierdza
 go i zostawia późniejsze ręczne nastawy. Wyłączenie samej <em>automatyzacji</em> pomija to przywrócenie.

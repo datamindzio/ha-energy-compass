@@ -184,6 +184,8 @@ EXPERT_GROUPS = ("planning", "compass", "performance", "presentation")
 
 # Entry-level stamp of the last time nightly balancing was switched off.
 NIGHT_OFF_AT = "night_balancing_off_at"
+# Repair issue id: a wanted balance has no battery direction source.
+BALANCE_DIRECTION_ISSUE = "{entry_id}_balance_direction"
 
 # The local-time window of the nightly balancing switch.
 NIGHT_WINDOW = {"night_balance_start": "22:00:00", "night_balance_end": "06:00:00"}
@@ -328,6 +330,19 @@ def stamp_strategy_change(
         draft["strategy_changed_at"] = now.isoformat()
     else:
         draft["strategy_changed_at"] = previous.get("strategy_changed_at")
+
+
+def stamp_night_off(draft: dict, previous: Mapping | None, now: datetime) -> None:
+    """Remember when nightly balancing was switched off, on every path that saves it.
+
+    A pack left above the SOC ceiling may then drain back under it.
+    """
+    if (
+        previous is not None
+        and previous["settings"].get("night_balancing", False)
+        and not draft["settings"].get("night_balancing", False)
+    ):
+        draft[NIGHT_OFF_AT] = now.isoformat()
 
 
 def _validate_notify_targets(values: dict) -> None:

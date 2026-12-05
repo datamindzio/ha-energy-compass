@@ -15,7 +15,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from . import soc_estimator_config as cfg
-from .balance_evidence import DISCHARGE_CURRENT_A, DISCHARGE_POWER_W
+from .balance_evidence import (
+    DISCHARGE_CURRENT_A,
+    DISCHARGE_POWER_W,
+    TAPER_CURRENT_A,
+    TAPER_POWER_W,
+)
 from .controller_ha import resolve_device
 from .controller_profile import Limits
 from .sources.bindings import EntityBinding
@@ -33,6 +38,7 @@ class Direction:
     sign: float
     units: Mapping[str, float]
     discharging_above: float
+    tapered_within: float
 
 
 @dataclass(frozen=True)
@@ -65,12 +71,14 @@ def evidence_sources(
     if not top:
         top = float(estimator.get("full_min_voltage") or 0)
     direction = None
-    for role, units, threshold, key in (
-        ("current", _AMPS, DISCHARGE_CURRENT_A, "current_sign"),
-        ("power", _WATTS, DISCHARGE_POWER_W, "power_sign"),
+    current = (_AMPS, DISCHARGE_CURRENT_A, TAPER_CURRENT_A)
+    power = (_WATTS, DISCHARGE_POWER_W, TAPER_POWER_W)
+    for role, limits, key in (
+        ("current", current, "current_sign"),
+        ("power", power, "power_sign"),
     ):
         if direction is None and (found := cfg.binding(config, role)) is not None:
-            direction = Direction(found, cfg.sign(config, key), units, threshold)
+            direction = Direction(found, cfg.sign(config, key), *limits)
     if device_id:
         if voltage is None:
             resolved = resolve_device(hass, device_id, controller.get("entities"))
@@ -83,12 +91,12 @@ def evidence_sources(
             )
             top = float(ceiling) * 10
         if direction is None:
-            for sensor, units, threshold in (
-                ("battery_current", _AMPS, DISCHARGE_CURRENT_A),
-                ("battery_power", _WATTS, DISCHARGE_POWER_W),
+            for sensor, limits in (
+                ("battery_current", current),
+                ("battery_power", power),
             ):
                 if entity := _device_sensor(hass, device_id, sensor):
-                    direction = Direction(EntityBinding(entity), 1.0, units, threshold)
+                    direction = Direction(EntityBinding(entity), 1.0, *limits)
                     break
     if voltage is None or not top:
         return None
@@ -123,13 +131,16 @@ def _number(
 
 def read(
     hass: HomeAssistant, sources: EvidenceSources, now: datetime, max_age: float
-) -> tuple[float | None, bool | None]:
-    """The pack voltage and whether the battery discharges; None where unknown."""
+) -> tuple[float | None, bool | None, bool | None]:
+    """The pack voltage, whether the battery discharges and whether its charge has
+    tapered off (idle counts); None where unknown."""
     voltage = _number(hass, sources.voltage, _VOLTS, now, max_age)
     direction = sources.direction
     if direction is None:
-        return voltage, None
+        return voltage, None, None
     value = _number(hass, direction.binding, direction.units, now, max_age)
     if value is None:
-        return voltage, None
-    return voltage, value * direction.sign > direction.discharging_above
+        return voltage, None, None
+    value *= direction.sign
+    discharging = value > direction.discharging_above
+    return voltage, discharging, not discharging and value >= -direction.tapered_within

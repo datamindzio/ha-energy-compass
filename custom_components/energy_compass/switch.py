@@ -13,6 +13,7 @@ NIGHT_ATTRIBUTES = (
     "night_completed",
     "last_completed",
     "completion_evidence",
+    "completion_missing_source",
 )
 
 

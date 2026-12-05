@@ -908,11 +908,11 @@ can be disabled with **Presentation → Expose costs**, window timestamps with
 Battery balance is disabled by default and enabled with the **LFP balance** setting; its
 attributes carry `last_completed`, `next_due`, `days_overdue`, `planned_start`, `planned_end`,
 `planned_mode`, `pv_series`, `hold_progress_minutes`, `hold_required_minutes`, `threshold_percent`,
-`completion_evidence`, `night_balancing`, `night_window_start`, `night_window_end`,
+`completion_evidence`, `completion_missing_source`, `night_balancing`, `night_window_start`, `night_window_end`,
 `night_window_active` and `night_completed`. The **Night balancing** switch carries
 `night_balance_start`, `night_balance_end`, `night_window_start`, `night_window_end`,
-`night_window_active`, `night_completed`, `last_completed` and `completion_evidence`, so the same
-facts are there while LFP balance is off.
+`night_window_active`, `night_completed`, `last_completed`, `completion_evidence` and
+`completion_missing_source`, so the same facts are there while LFP balance is off.
 
 ### Availability rule
 
@@ -1717,18 +1717,44 @@ proves it depends on what the installation can read (`completion_evidence` attri
 
 | `completion_evidence` | When | A minute counts while |
 | --- | --- | --- |
-| `voltage` | a pack voltage is known: the estimator's `voltage` binding, else the battery voltage sensor of the Deye controller's device | a `balance_hold` row of the plan is in force, the voltage is at or above the top voltage and the battery does not discharge (current above 0.5 A, or power above 100 W, is discharging); with the counter SOC estimator, also its own proof of a full pack |
+| `voltage` | a pack voltage is known: the estimator's `voltage` binding, else the battery voltage sensor of the Deye controller's device | a `balance_hold` row (`CHARGE_PV` or `CHARGE_GRID`) of the plan is in force, the battery does not discharge (current above 0.5 A, or power above 100 W, is discharging) and the voltage is at or above the top voltage, or the pack [rests after the charge ended at the top](#resting-after-the-charge-ends); with the counter SOC estimator, also its own proof of a full pack |
 | `soc` | no pack voltage is known (a BMS SOC entity without estimator bindings or Deye controller) | the SOC is at or above `balance_soc_threshold` |
 
 The battery direction comes from the estimator's `current` (else `power`, or the `battery_power`
 measurement) binding, else from the controller device's `battery_current` (else `battery_power`)
-sensor; without any, nothing counts, so no weekly or nightly balance can complete although
-`completion_evidence` reads `voltage`: bind a current or power source, or enable one of those
-device sensors. Voltage and current are read every minute and at every
-recalculation. A SOC of 100 % alone never completes a balance while a voltage is known: a counter that
-re-anchors to full, with the pack idle or sagging below the top, proves nothing. For the same reason
-the first start does not replay SOC history there: the balance is due until it is proven. Lower
-`balance_top_voltage` if your pack rests below the default after the BMS ends the charge.
+sensor, if exactly one of that kind exists. Without any, nothing counts, so no weekly or nightly
+balance can complete although `completion_evidence` reads `voltage`. The sensor and the Night
+balancing switch then show `completion_missing_source: battery_direction` (otherwise `null`), and
+while night balancing or `lfp_balance` is on a Repairs issue says so until a source is found: bind a
+current or power source, or enable one of those device sensors. Voltage and current are read every
+minute and at every recalculation. A SOC of 100 % alone never completes a balance while a voltage is
+known: a counter that re-anchors to full, with the pack idle or sagging below the top, proves nothing.
+For the same reason the first start does not replay SOC history there: the balance is due until it is
+proven.
+
+##### Resting after the charge ends
+
+An LFP pack whose charge ends at the top (the BMS cuts it off, or the constant-voltage tail runs out)
+relaxes below the top voltage, for example from 552 V to 540–545 V. Those minutes keep counting once
+**the same balance row run** has seen the pack at or above the top without discharging, and the charge
+has since tapered off (at most 2 A, or 100 W; idle counts). From then on a short recharge below the top
+counts too. The top is forgotten, and the hold restarts, when the balance rows end, the battery
+discharges, the voltage falls below 97 % of the top voltage (535 V for 552 V), or no definite reading
+arrives for `soc_max_age_seconds`. A restart or reload of Energy Compass forgets it too. A pack that
+never reached the top in a balance row proves nothing, however long it rests just below.
+
+```mermaid
+flowchart TD
+    A[Balance row, no discharge,<br/>voltage at or above the top] --> B[Minute counts;<br/>top remembered]
+    B --> C{Voltage below the top?}
+    C -- no --> B
+    C -- "yes, still charging<br/>(never tapered)" --> D[Minute does not count]
+    D --> C
+    C -- "yes, charge tapered off<br/>(now or earlier)" --> E[Minute counts]
+    E --> C
+    B --> F[Row ends, discharge, below 97 %<br/>or readings lost: top forgotten]
+    E --> F
+```
 
 A reading that disproves the top restarts the hold. Only observed time counts: an unavailable or
 stale reading gives no credit, and two full readings more than `soc_max_age_seconds` apart restart the
@@ -1804,7 +1830,8 @@ While the switch is on:
   yet.
 - The plan after the window starts from a full pack. From the first window on, the energy may exceed a
   `soc_ceiling` below 100 %; after switching off with the pack above the ceiling, that stays allowed for
-  36 hours while it drains.
+  36 hours while it drains, however it was switched off (the switch, or a save in the options or
+  reconfigure flow).
 - No weekly balance window is searched for. A completed night is the same completion the weekly tracker
   uses.
 
