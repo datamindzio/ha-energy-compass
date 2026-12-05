@@ -7,7 +7,8 @@ while a balance row of the plan is in force, the voltage is at or above the top 
 charge and the battery does not discharge. A BMS that ends the charge at the
 top leaves the pack resting a little lower: once a balance row has held the pack
 at the top and seen the charge taper off there, those minutes keep counting
-(`follow_top`). A short discharge pauses the hold instead of ending it.
+(`follow_top`). A short discharge at the top, or after the charge ended there,
+pauses the hold instead of ending it.
 """
 
 from collections.abc import Iterable, Iterator, Mapping
@@ -35,6 +36,10 @@ TOP_DWELL = timedelta(minutes=5)
 TAPER_DWELL = timedelta(minutes=2)
 # A discharge shorter than this (a kettle, noise) only pauses the hold.
 DISCHARGE_SUSTAIN = timedelta(minutes=3)
+# A discharge is over once a quiet reading comes this long after its last one:
+# one that flickers with single quiet minutes in between counts as one. Between
+# one and two minute-ticks, so a late or early tick changes nothing.
+DISCHARGE_QUIET = timedelta(seconds=90)
 REST_VOLTAGE_FRACTION = NUMBERS["balance_rest_voltage_percent"][1] / 100
 _BALANCE_STATES = ("CHARGE_PV", "CHARGE_GRID")
 
@@ -52,12 +57,20 @@ class TopLatch:
     taper_since: datetime | None = None
     # The charge tapered off at the top: the pack may rest below it.
     cut_off: bool = False
+    # The first and the latest reading of the discharge that is not over yet.
     discharge_since: datetime | None = None
+    discharge_at: datetime | None = None
     # The end of the run of balance rows.
     expires_at: datetime | None = None
 
 
-_LATCH_TIMES = ("top_since", "taper_since", "discharge_since", "expires_at")
+_LATCH_TIMES = (
+    "top_since",
+    "taper_since",
+    "discharge_since",
+    "discharge_at",
+    "expires_at",
+)
 
 
 def latch_to_store(latch: TopLatch | None) -> dict:
@@ -191,10 +204,12 @@ def follow_top(
 
     Once the pack has been at the top for `TOP_DWELL` and the charge has tapered
     off there for `TAPER_DWELL`, readings down to `rest_fraction` of the top keep
-    counting. A discharge shorter than `DISCHARGE_SUSTAIN` answers `PAUSED`. The
-    end of the run of balance rows, a longer discharge, a voltage below the rest
-    floor, more than `max_gap` without a reading of the battery or more than
-    `max_plan_gap` without one of the plan forget the top.
+    counting. A discharge shorter than `DISCHARGE_SUSTAIN` answers `PAUSED` and
+    restarts the dwell; discharges not parted by `DISCHARGE_QUIET` count as one.
+    The end of the run of balance rows, a longer discharge, a discharge below the
+    top before the charge ended there, a voltage below the rest floor, more than
+    `max_gap` without a reading of the battery or more than `max_plan_gap`
+    without one of the plan forget the top.
     """
     if latch is not None and _expired(
         latch, at, row_active, top_voltage_v, max_gap, max_plan_gap or max_gap
@@ -220,17 +235,25 @@ def follow_top(
         latch = replace(latch, seen_at=at)
     else:
         latch = replace(latch, row_seen_at=at, expires_at=run_end or latch.expires_at)
+    below = voltage_v is not None and voltage_v < top_voltage_v
     if discharging:
         since = latch.discharge_since or at
-        if at - since >= DISCHARGE_SUSTAIN:
+        # Before the charge ended at the top, leaving it breaks the dwell for good.
+        if at - since >= DISCHARGE_SUSTAIN or (below and not latch.cut_off):
             return -inf, None
         return PAUSED, replace(
-            latch, seen_at=at, discharge_since=since, taper_since=None
+            latch,
+            seen_at=at,
+            discharge_since=since,
+            discharge_at=at,
+            top_since=None,
+            taper_since=None,
         )
     if voltage_v is None or discharging is None:
         return None, replace(latch, top_since=None, taper_since=None)
-    latch = replace(latch, seen_at=at, discharge_since=None)
-    below = voltage_v < top_voltage_v
+    latch = replace(latch, seen_at=at)
+    if latch.discharge_at is not None and at - latch.discharge_at >= DISCHARGE_QUIET:
+        latch = replace(latch, discharge_since=None, discharge_at=None)
     if row_active is None:
         if below:
             latch = replace(latch, top_since=None, taper_since=None)

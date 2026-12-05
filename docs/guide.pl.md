@@ -1792,9 +1792,10 @@ Nie dowodzi też ładowanie, które urywa się między dwoma odczytami, gdy napi
 taki balans się nie kończy i następny próbuje ponownie. Od udowodnionego końca ładowania krótkie
 doładowanie poniżej góry też się liczy.
 
-Góra zostaje zapomniana, a trzymanie zaczyna się od nowa, gdy kończy się ciąg wierszy balansu, bateria
-rozładowuje się przez 3 minuty lub dłużej, napięcie spada poniżej `balance_rest_voltage_percent`
-napięcia pełnej baterii (95 %: 524 V dla 552 V), zmienia się napięcie pełnej baterii albo przez
+Góra zostaje zapomniana, a trzymanie zaczyna się od nowa, gdy kończy się ciąg wierszy balansu,
+bateria rozładowuje się przez 3 minuty lub dłużej, rozładowuje się poniżej góry, zanim koniec
+ładowania zostanie udowodniony, napięcie spada poniżej `balance_rest_voltage_percent` napięcia
+pełnej baterii (95 %: 524 V dla 552 V), zmienia się napięcie pełnej baterii albo przez
 `soc_max_age_seconds` nie ma jednoznacznego odczytu baterii. Póki żaden plan nie mówi, czy obowiązuje
 wiersz balansu (jest liczony po raz pierwszy po starcie albo jest niepoprawny), góra jest pamiętana do
 dwukrotności `refresh_minutes` (domyślnie 30 minut) albo `soc_max_age_seconds`, jeśli to dłużej; te
@@ -1819,9 +1820,14 @@ flowchart TD
 
 Gdy pakiet jest na górze w wierszu balansu albo liczy się poniżej niej po zakończeniu ładowania na
 górze, rozładowanie krótsze niż 3 minuty (czajnik, zaszumiony odczyt) wstrzymuje trzymanie: jego czas
-się nie liczy, ale postęp zostaje. Rozładowanie trwające 3
-minuty lub dłużej zaczyna trzymanie od nowa i zapomina górę. Rozładowanie poniżej progu spoczynku
-robi to od razu.
+się nie liczy, ale postęp zostaje. Rozładowanie trwające 3 minuty lub dłużej zaczyna trzymanie od
+nowa i zapomina górę. Migoczące rozładowanie tego nie omija: kończy się dopiero wtedy, gdy odczyt bez
+rozładowania przychodzi co najmniej 90 sekund po ostatnim odczycie z rozładowaniem, więc rozładowania
+rozdzielone jedną spokojną minutą liczą się jako jedno, od pierwszego z nich.
+
+Zanim koniec ładowania zostanie udowodniony, 5 minut na górze liczy się od nowa po każdym
+rozładowaniu, a rozładowanie przy napięciu poniżej góry zapomina ją od razu, tak jak spadek poniżej
+niej bez rozładowania. Rozładowanie poniżej progu spoczynku robi to zawsze.
 
 Odczyt zaprzeczający pełnej baterii resetuje trzymanie. Liczy się tylko zaobserwowany czas: niedostępny
 lub nieaktualny odczyt nie daje zaliczenia, a dwa pełne odczyty odległe o więcej niż `soc_max_age_seconds` zaczynają

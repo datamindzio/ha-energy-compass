@@ -1749,9 +1749,10 @@ proves nothing. Nor does a charge that stops between two readings with the volta
 top: that balance does not complete and the next one tries again. From the proven end of the charge on,
 a short recharge below the top counts too.
 
-The top is forgotten, and the hold restarts, when the run of balance rows ends, the battery discharges
-for 3 minutes or more, the voltage falls below `balance_rest_voltage_percent` of the top voltage (95 %:
-524 V for 552 V), the top voltage changes, or no definite reading of the battery arrives for
+The top is forgotten, and the hold restarts, when the run of balance rows ends, the battery
+discharges for 3 minutes or more, it discharges below the top before the end of the charge is
+proven, the voltage falls below `balance_rest_voltage_percent` of the top voltage (95 %: 524 V for
+552 V), the top voltage changes, or no definite reading of the battery arrives for
 `soc_max_age_seconds`. While no plan can say whether a balance row is in force (it is being
 recalculated for the first time after a start, or is invalid), the top is kept for up to twice
 `refresh_minutes` (30 minutes by default), or `soc_max_age_seconds` if that is longer; those minutes
@@ -1774,11 +1775,16 @@ flowchart TD
 
 ##### Short discharge
 
-Once the pack is at the top in a balance row, or counts below it after the charge ended there, a
+While the pack is at the top in a balance row, or counts below it after the charge ended there, a
 discharge shorter than 3 minutes (a kettle, a noisy reading) pauses the hold: its time does not count,
-but the progress is kept. A discharge lasting 3
-minutes or more restarts the hold and forgets the top. A discharge below the rest floor does so at
-once.
+but the progress is kept. A discharge lasting 3 minutes or more restarts the hold and forgets the top.
+A discharge that flickers does not escape this: it is over only when a reading without discharge comes
+at least 90 seconds after its last discharging one, so discharges parted by a single quiet minute count
+as one, from the first of them.
+
+Before the end of the charge is proven, the 5 minutes at the top start over after any discharge, and a
+discharge with the voltage below the top forgets the top at once, as an idle drop below it does. A
+discharge below the rest floor always does.
 
 A reading that disproves the top restarts the hold. Only observed time counts: an unavailable or
 stale reading gives no credit, and two full readings more than `soc_max_age_seconds` apart restart the
