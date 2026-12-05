@@ -12,7 +12,7 @@ from scipy.sparse import coo_matrix
 
 from .balance import REACH_TOL, fallback_costs
 from .charge_benefit import constrain_charge_benefit, validate_charge_benefit
-from .charge_price import price_allows_grid_charge
+from .charge_price import grid_charge_open, price_allows_grid_charge
 from .daily_energy import cumulative_export_bounds, daily_export_rows, day_fractions
 from .dispatch_policy import (
     MODES,
@@ -281,6 +281,17 @@ def _constrain_balance(
         vectors[0]["balance_miss"] = miss
         model.constrain({**dict.fromkeys(choices, 1), miss: 1}, 1, np.inf)
     return choices, miss
+
+
+def _constrain_night(
+    model: _Model, problem: Problem, vectors: list[dict[str, int]]
+) -> None:
+    """Charge the pack full by each night window's deadline, priced if it cannot."""
+    for index, energy in problem.night_targets:
+        v = vectors[index]
+        short = model.variable(upper=energy, cost=problem.night_shortfall_cost)
+        v["night_shortfall"] = short
+        model.constrain({v["energy"]: 1, short: 1}, energy, np.inf)
 
 
 def _validate_balance(
@@ -554,9 +565,9 @@ def _validate_solution(
                 "discharge direction",
             )
             # Likewise `battery_mode` for the battery: noise on the idle side is settled.
-            if not battery.allow_grid_charge or not price_allows_grid_charge(
-                problem, slot
-            ):
+            if slot.forced_charge:
+                _check(discharge <= _TOL, "night balancing discharge")
+            if not grid_charge_open(problem, slot):
                 _check(value("grid_battery") <= _TOL, "grid charging capability")
                 _check(
                     charge <= max(slot.pv_kwh - slot.load_kwh - extra_load, 0) + _TOL,
@@ -601,7 +612,7 @@ def _validate_solution(
                 "battery SOC",
             )
             for day, fraction in fractions.items():
-                if day in spent:
+                if day in spent and not slot.forced_charge:
                     spent[day] += fraction * (charge + discharge)
     if problem.limit_export_to_pv and problem.export_limit_scope == "produced":
         cumulative_export: dict[str, float] = {}
@@ -962,7 +973,9 @@ def _solve(
                         cost=battery.wear_per_kwh / 2,
                     ),
                     "bd": model.variable(
-                        upper=battery.discharge_kw * duration,
+                        upper=0
+                        if slot.forced_charge
+                        else battery.discharge_kw * duration,
                         cost=battery.wear_per_kwh / 2,
                     ),
                     "energy": model.variable(
@@ -977,8 +990,7 @@ def _solve(
                     "pv_battery": model.variable(upper=slot.pv_kwh),
                     "grid_battery": model.variable(
                         upper=problem.site.grid_import_kw * duration
-                        if battery.allow_grid_charge
-                        and price_allows_grid_charge(problem, slot)
+                        if grid_charge_open(problem, slot)
                         else 0
                     ),
                     "battery_load": model.variable(
@@ -1097,8 +1109,7 @@ def _solve(
                 flexible_load
                 and solar_surplus > 0
                 and (
-                    not battery.allow_grid_charge
-                    or not price_allows_grid_charge(problem, slot)
+                    not grid_charge_open(problem, slot)
                     or not battery.allow_battery_export
                 )
             ):
@@ -1117,9 +1128,7 @@ def _solve(
                     0,
                     np.inf,
                 )
-            if not battery.allow_grid_charge or not price_allows_grid_charge(
-                problem, slot
-            ):
+            if not grid_charge_open(problem, slot):
                 if not flexible_load or solar_surplus <= 0:
                     model.constrain({v["bc"]: 1}, -np.inf, max(solar_surplus, 0))
                 else:
@@ -1200,6 +1209,7 @@ def _solve(
                         {vectors[t]["energy"]: 1, slack: 1}, targets[t], np.inf
                     )
     balance_choices, balance_miss = _constrain_balance(model, problem, vectors)
+    _constrain_night(model, problem, vectors)
 
     if problem.peak_import_weight > 0:
         peak = model.variable(
@@ -1278,9 +1288,12 @@ def _solve(
             )
         for day, budget in budgets.items():
             terms = {}
-            for variables, fractions in zip(vectors, daily_fractions, strict=True):
+            for slot, variables, fractions in zip(
+                problem.slots, vectors, daily_fractions, strict=True
+            ):
                 fraction = fractions.get(day, 0)
-                if fraction:
+                # A forced night balance charge is not the plan's cycling choice.
+                if fraction and not slot.forced_charge:
                     terms[variables["bc"]] = fraction
                     terms[variables["bd"]] = fraction
             if terms:

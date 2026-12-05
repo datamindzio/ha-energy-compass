@@ -1,6 +1,6 @@
 """Planning cost of a HOLD interval: the forecast miss it would buy at the grid price."""
 
-from .charge_price import price_allows_grid_charge
+from .charge_price import grid_charge_open
 from .models import Problem
 from .settlement import planning_buy, planning_sell
 
@@ -41,7 +41,6 @@ def hold_exposure(problem: Problem) -> tuple[float, ...]:
         return (0.0,) * len(slots)
     ceiling = battery.capacity_kwh * battery.maximum_soc_fraction
     room = ceiling - battery.initial_kwh
-    refill_open = battery.allow_grid_charge
     exposure = [0.0] * len(slots)
     # Walked from the end: the best use and the cheapest refill among later intervals. A
     # kWh left in the pack at the end is worth the terminal value when the plan has one.
@@ -73,8 +72,7 @@ def hold_exposure(problem: Problem) -> tuple[float, ...]:
             best_use = use if best_use is None else max(best_use, use)
         hours = (slot.end - slot.start).total_seconds() / 3600
         if (
-            refill_open
-            and price_allows_grid_charge(problem, slot)
+            grid_charge_open(problem, slot)
             and room >= battery.charge_kw * hours - 1e-9
             and battery.charge_kw > 0
         ):
