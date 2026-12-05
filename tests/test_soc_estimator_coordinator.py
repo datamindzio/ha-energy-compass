@@ -258,7 +258,13 @@ async def test_a_physical_full_anchor_starts_the_balance_hold(
         grid_power={"entity_id": "sensor.grid"},
         charge_limit={"entity_id": "number.charge_limit"},
     )
-    config["settings"].update(lfp_balance=True)
+    # A balance hold counts only while a balance row of the plan is in force.
+    config["settings"].update(
+        lfp_balance=True,
+        night_balancing=True,
+        night_balance_start="09:00:00",
+        night_balance_end="15:00:00",
+    )
     _anchoring_sources(hass)
     entry = await _setup(hass, config)
     coordinator = entry.runtime_data
@@ -351,7 +357,13 @@ async def test_a_logged_full_candidate_confirms_the_balance_without_an_anchor(
         grid_power={"entity_id": "sensor.grid"},
         charge_limit={"entity_id": "number.charge_limit"},
     )
-    config["settings"].update(lfp_balance=True)
+    # A balance hold counts only while a balance row of the plan is in force.
+    config["settings"].update(
+        lfp_balance=True,
+        night_balancing=True,
+        night_balance_start="09:00:00",
+        night_balance_end="15:00:00",
+    )
     _anchoring_sources(hass)
     entry = await _setup(hass, config)
     coordinator = entry.runtime_data

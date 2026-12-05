@@ -7,7 +7,14 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
 from .engine.models import InputError
-from .settings import BOOLEANS, CHOICES, DOMAIN, INTEGERS, NUMBERS
+from .settings import (
+    BOOLEANS,
+    CHOICES,
+    DOMAIN,
+    INTEGERS,
+    NIGHT_WINDOW,
+    NUMBERS,
+)
 from .sources.bindings import EntityBinding
 
 
@@ -59,6 +66,11 @@ def settings_schema(
             ] = select(
                 choices,
                 **({"translation_key": key} if key == "notify_language" else {}),
+            )
+    if group == "battery":
+        for key, default in NIGHT_WINDOW.items():
+            fields[vol.Optional(key, default=values.get(key, default))] = (
+                selector.TimeSelector()
             )
     if group == "notifications":
         for key in ("quiet_start", "quiet_end"):

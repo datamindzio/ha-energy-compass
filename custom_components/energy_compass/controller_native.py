@@ -62,6 +62,12 @@ def estimator_in_charge(controller: DeyeController) -> bool:
     return bool(configuration) and counter_mode(configuration)
 
 
+def night_balancing(controller: DeyeController) -> bool:
+    """Whether the night balancing switch is on."""
+    configuration = getattr(controller.coordinator, "configuration", None) or {}
+    return bool(configuration.get("settings", {}).get("night_balancing", False))
+
+
 def native_setup(hass: HomeAssistant, controller: DeyeController) -> NativeSetup | str:
     """The entities and limits for this run, or the name of what is missing."""
     prefix = controller.resolution.prefix
@@ -170,6 +176,7 @@ class HassPort:
             blueprint_active=tuple(active_blueprint_automations(self.hass)),
             full_candidate=self._full_candidate(setup),
             grid_outage=self.controller.state.grid.active,
+            night_balancing_off=not night_balancing(self.controller),
         )
 
     def _full_candidate(self, setup: NativeSetup | None) -> bool:
@@ -501,6 +508,7 @@ class NativeHost:
             controller.state.mode,
             controller.state.paused,
             controller.entry.options.get("controller"),
+            night_balancing(controller),
             estimator_in_charge(controller)
             and controller.coordinator.soc_estimator.full_candidate,
         )

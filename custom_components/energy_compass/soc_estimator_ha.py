@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 
 from . import soc_estimator as core
 from . import soc_estimator_config as cfg
+from .balance_evidence import balance_row_active
 from .engine.models import InputError
 from .settings import DOMAIN
 from .sources.bindings import EntityBinding
@@ -479,17 +480,12 @@ class SocEstimator:
         data = getattr(self.coordinator, "data", None)
         if not isinstance(data, dict) or not data.get("valid"):
             return False
-        for row in data.get("intervals") or ():
-            if row.get("balance_hold") is not True:
-                continue
-            try:
-                start = datetime.fromisoformat(row["start"])
-                end = datetime.fromisoformat(row["end"])
-            except KeyError, TypeError, ValueError:
-                continue
-            if start <= now < end:
-                return True
-        return False
+        settings = self.coordinator.configuration.get("settings", {})
+        return balance_row_active(
+            data.get("intervals") or (),
+            now,
+            night_balancing=settings.get("night_balancing", False),
+        )
 
     def _native(self):
         controller = getattr(self.coordinator, "controller", None)

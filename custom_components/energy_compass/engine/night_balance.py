@@ -13,7 +13,7 @@ plan infeasible.
 
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from .idle_drain import drain_schedule
@@ -22,19 +22,37 @@ from .models import Problem, Slot
 _TOL = 1e-9
 
 
+def _window(day: date, zone: ZoneInfo, start: time, end: time):
+    """The window opening on a local day, as UTC instants."""
+    crosses = end <= start
+    return (
+        datetime.combine(day, start, zone).astimezone(UTC),
+        datetime.combine(
+            day + timedelta(days=1 if crosses else 0), end, zone
+        ).astimezone(UTC),
+    )
+
+
 def window_bounds(
     moment: datetime, zone: ZoneInfo, start: time, end: time
 ) -> tuple[datetime, datetime]:
-    """The window holding `moment`, else the next one, as UTC instants."""
+    """The window holding `moment`, else the next one."""
     day = moment.astimezone(zone).date()
-    crosses = end <= start
     for offset in (-1, 0, 1, 2):
-        first = day + timedelta(days=offset)
-        opens = datetime.combine(first, start, zone).astimezone(UTC)
-        closes = datetime.combine(
-            first + timedelta(days=1 if crosses else 0), end, zone
-        ).astimezone(UTC)
+        opens, closes = _window(day + timedelta(days=offset), zone, start, end)
         if closes > moment.astimezone(UTC):
+            return opens, closes
+    raise ValueError("no night balancing window found")
+
+
+def last_begun(
+    moment: datetime, zone: ZoneInfo, start: time, end: time
+) -> tuple[datetime, datetime]:
+    """The latest window that has opened by `moment`, still running or closed."""
+    day = moment.astimezone(zone).date()
+    for offset in (0, -1, -2):
+        opens, closes = _window(day + timedelta(days=offset), zone, start, end)
+        if opens <= moment.astimezone(UTC):
             return opens, closes
     raise ValueError("no night balancing window found")
 

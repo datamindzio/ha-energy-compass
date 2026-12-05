@@ -501,6 +501,12 @@ class DeyeController:
         self._evaluate()
 
     @callback
+    def async_night_balancing_changed(self) -> None:
+        """Run at once: night rows of the retained plan stop or start counting."""
+        if self.host is not None:
+            self.host.request("night_balancing")
+
+    @callback
     def async_runtime_changed(self) -> None:
         """Let the runtime sensor republish, e.g. after a run only changed `last_run`."""
         self._notify(self._runtime_listeners)

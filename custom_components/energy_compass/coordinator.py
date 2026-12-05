@@ -8,19 +8,25 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import timedelta
 from functools import partial
+from zoneinfo import ZoneInfo
 
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import calibration
+from .balance_evidence import balance_row_active, night_report, top_reading
+from .balance_evidence_ha import evidence_sources
+from .balance_evidence_ha import read as read_evidence
 from .balance_tracker import (
     balance_settings,
-    confirmed_percent,
     empty_state,
     observe,
     planned_window,
@@ -54,7 +60,7 @@ from .runtime import (
     restore_export_commitment,
     restore_grid_charge_commitment,
 )
-from .settings import DOMAIN, merged_configuration
+from .settings import DOMAIN, merged_configuration, night_window
 from .soc_estimator_config import ESTIMATE_KEY, counter_mode
 from .soc_estimator_config import entity_ids as estimator_entity_ids
 from .soc_estimator_ha import SocEstimator
@@ -116,6 +122,7 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         # so the next start retries the recorder.
         self._balance_persist = True
         self._balance_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.balance")
+        self._balance_unsub = None
         self._calibration = calibration.empty_state()
         self._calibration_store = Store(
             hass, 1, f"{DOMAIN}.{entry.entry_id}.calibration"
@@ -163,6 +170,9 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_changed
         )
         self._subscribe()
+        self._balance_unsub = async_track_time_interval(
+            self.hass, self._balance_tick, timedelta(minutes=1)
+        )
         # ADR-0019 §B4 (amendment T-411): the first solve is backgrounded so
         # `async_setup_entry` returns at once (entities come up with the initial
         # `status: calculating` data) instead of blocking on the MILP (3.5 min on
@@ -248,6 +258,9 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
 
     async def _seed_balance(self):
         """First start: replay recorder SOC; no qualifying hold means due now."""
+        if self._evidence_sources() is not None:
+            # SOC history cannot prove the pack was ever at the top.
+            return empty_state()
         now = dt_util.utcnow()
         try:
             samples = await async_balance_history(self.hass, self.configuration, now)
@@ -275,6 +288,48 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             self._balance_persist = True
             self._balance_store.async_delay_save(lambda: self._balance, 1)
 
+    def _evidence_sources(self):
+        if not self.configuration["sources"].get("battery_enabled"):
+            return None
+        return evidence_sources(
+            self.hass, self.entry.options.get("controller"), self.configuration
+        )
+
+    def _observe_balance_evidence(self, sources, values, now):
+        """One reading of the top-of-charge evidence for the balance hold."""
+        voltage, discharging = read_evidence(
+            self.hass, sources, now, values.get("soc_max_age_seconds", 600)
+        )
+        data = self.data or {}
+        active = None
+        if data.get("intervals") and (data.get("valid") or data.get("refreshing")):
+            active = balance_row_active(
+                data["intervals"],
+                now,
+                night_balancing=values.get("night_balancing", False),
+            )
+        reading = top_reading(active, voltage, discharging, sources.top_voltage_v)
+        if reading == 100 and counter_mode(self.configuration):
+            # The estimator must have proven the pack full as well.
+            view = self.soc_estimator.view()
+            if view is None:
+                reading = None
+            elif not (view["top_confirmed"] or view.get("full_qualified", False)):
+                reading = float("-inf")
+        self._observe_balance(values, reading, now)
+
+    @callback
+    def _balance_tick(self, now):
+        """Voltage and current move without a recalculation: watch them each minute."""
+        if self._closed or (sources := self._evidence_sources()) is None:
+            return
+        before = self._balance
+        self._observe_balance_evidence(
+            sources, self.configuration["settings"], dt_util.utcnow()
+        )
+        if self._balance is not before:
+            self.async_update_listeners()
+
     def balance_report(self, now=None):
         """Tracker phase joined with the published plan's hold window."""
         if self._balance is None:
@@ -295,6 +350,16 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             "planned_end": window["end"] if window else None,
             "planned_mode": window["mode"] if window else None,
             "pv_series": self.data.get("balance_pv_series"),
+            "completion_evidence": "soc"
+            if self._evidence_sources() is None
+            else "voltage",
+            **night_report(
+                now,
+                ZoneInfo(self.configuration["timezone"]),
+                night_window(self.configuration["settings"]),
+                enabled=self.configuration["settings"].get("night_balancing", False),
+                last_completed=report["last_completed"],
+            ),
         }
 
     def _observe_calibration(self, config, states, now):
@@ -567,13 +632,11 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             energy, (stamp, _) = _soc(
                 config, source, values, states, now, self._previous_soc
             )
-            percent = energy / values["capacity_kwh"] * 100
-            if counter_mode(config):
-                view = states[ESTIMATE_KEY]
-                percent = confirmed_percent(
-                    percent, view["top_confirmed"], view.get("full_qualified", False)
-                )
-            self._observe_balance(values, percent, stamp)
+            if (sources := self._evidence_sources()) is not None:
+                self._observe_balance_evidence(sources, values, now)
+            else:
+                percent = energy / values["capacity_kwh"] * 100
+                self._observe_balance(values, percent, stamp)
         deadline = freshness_deadline(config, states, values, now)
         if deadline is not None and deadline <= now:
             raise InputError("expired_inputs")
@@ -1302,10 +1365,14 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             if handle:
                 handle.cancel()
         self._debounce = self._boundary = None
-        for unsubscribe in (self._source_unsub, self._registry_unsub):
+        for unsubscribe in (
+            self._source_unsub,
+            self._registry_unsub,
+            self._balance_unsub,
+        ):
             if unsubscribe:
                 unsubscribe()
-        self._source_unsub = self._registry_unsub = None
+        self._source_unsub = self._registry_unsub = self._balance_unsub = None
         if self._worker is not None:
             try:
                 await asyncio.shield(self._worker)

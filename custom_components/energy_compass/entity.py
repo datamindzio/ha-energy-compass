@@ -22,6 +22,12 @@ BALANCE_ATTRIBUTES = (
     "hold_progress_minutes",
     "hold_required_minutes",
     "threshold_percent",
+    "completion_evidence",
+    "night_balancing",
+    "night_window_start",
+    "night_window_end",
+    "night_window_active",
+    "night_completed",
 )
 
 PLAN_ATTRIBUTES = frozenset(

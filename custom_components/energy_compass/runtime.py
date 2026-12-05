@@ -28,6 +28,7 @@ from .daily_export import (
     daily_export_active,
     daily_export_observations,
 )
+from .engine import night_balance
 from .engine.autonomy import autonomy_targets, autonomy_weight, backup_floor_kwh
 from .engine.balance import candidate_windows, lift_slots, miss_cost, pin_balance
 from .engine.charge_price import price_allows_grid_charge
@@ -60,7 +61,12 @@ from .engine.peak_reserve import (
     peak_reserve_weight,
 )
 from .engine.strategy import resolve_flags, strategy_weights
-from .settings import native_notifications_active, validate_configuration
+from .settings import (
+    NIGHT_OFF_AT,
+    native_notifications_active,
+    night_window,
+    validate_configuration,
+)
 from .settlement import resolve_settlement
 from .soc_estimator_config import ESTIMATE_KEY, balance_lead_minutes
 from .sources.battery import SocSettings, validate_soc
@@ -507,6 +513,10 @@ def _buy_composition(price, values, config, states, now, intervals, source_price
     return buy, energy, any(part > 0 for part in distribution)
 
 
+# How long after nightly balancing goes off a pack above the ceiling stays valid.
+_DRAIN_BACK = timedelta(hours=36)
+
+
 def build_problem(
     config: dict,
     states: dict,
@@ -944,7 +954,18 @@ def build_problem(
     balance_phase = None
     balance_series = None
     balance_warnings: list[str] = []
-    if battery and values["lfp_balance"]:
+    if battery and values["night_balancing"]:
+        # Every night is a balance, so no weekly window is looked for.
+        tracker = balance_settings(values)
+        opens, closes = night_window(values)
+        problem = night_balance.apply(
+            problem,
+            start=opens,
+            end=closes,
+            hold_minutes=tracker.hold_minutes + balance_lead_minutes(config),
+            threshold_kwh=battery.capacity_kwh * tracker.threshold_percent / 100,
+        )
+    elif battery and (values["lfp_balance"] or _draining_from_balance(config, battery, now)):
         tracker = balance_settings(values)
         threshold_kwh = battery.capacity_kwh * tracker.threshold_percent / 100
         balance_series = "median"
@@ -958,10 +979,14 @@ def build_problem(
             except InputError:
                 balance_warnings.append("balance_pessimistic_pv_unavailable")
         report = balance_status(balance_state or empty_state(), now, tracker)
-        balance_phase = report["phase"]
+        balance_phase = report["phase"] if values["lfp_balance"] else None
         # A hold right after a completion is still tracked (and completes), but
         # is not worth a window or a miss cost.
-        window_phase = "ok" if report["due_phase"] == "ok" else balance_phase
+        window_phase = (
+            "ok"
+            if report["due_phase"] == "ok" or not values["lfp_balance"]
+            else balance_phase
+        )
         windows = candidate_windows(
             slots,
             phase=window_phase,
@@ -1019,6 +1044,21 @@ def build_problem(
     quality["warnings"].extend(autonomy_warnings)
     quality["warnings"].extend(balance_warnings)
     return problem, values, quality
+
+
+def _draining_from_balance(config, battery, now) -> bool:
+    """Nightly balancing went off lately and the pack is still above the ceiling.
+
+    The pack can only drain back under it at load pace; without the lift the plan
+    would be rejected as starting outside its bounds.
+    """
+    stamp = config.get(NIGHT_OFF_AT)
+    return bool(
+        stamp
+        and battery.initial_kwh
+        > battery.capacity_kwh * battery.maximum_soc_fraction + 1e-9
+        and now - datetime.fromisoformat(stamp) < _DRAIN_BACK
+    )
 
 
 def _pessimistic_pv(bindings, states, now, intervals):
@@ -1329,6 +1369,11 @@ def compute(
         for index in window.slots:
             detailed[index]["state"] = window.mode
             detailed[index]["balance_hold"] = True
+    for row, slot in zip(detailed, problem.slots, strict=True):
+        if slot.forced_charge:
+            row["state"] = "CHARGE_GRID"
+            row["balance_hold"] = True
+            row["night_balance"] = True
     if quality.get("balance_phase") == "due" and plan.balance_start is None:
         quality["warnings"].append("balance_overdue")
     windows = {}
