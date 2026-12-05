@@ -20,6 +20,16 @@ from custom_components.energy_compass.sources.bindings import (
 )
 
 
+async def _finish_reload_and_unload(hass, entry):
+    """A flow save on a not yet set up entry sets it up in the background.
+
+    Teardown would cancel that setup halfway and leave its timers behind.
+    """
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 def _profile_spies():
     return (
         patch.object(
@@ -559,6 +569,7 @@ async def test_soc_exact_timestamp_policy_survives_existing_flow_save(
     saved = merged_configuration(entry)
     assert saved["soc_options"]["timestamp_path"] == "attributes.reported_at"
     assert saved["soc_options"]["timestamp_policy"] == "exact_path"
+    await _finish_reload_and_unload(hass, entry)
 
 
 @pytest.mark.parametrize("mode", ["options", "reconfigure"])
@@ -730,6 +741,7 @@ async def test_options_flow_never_reapplies_setup_profiles(
         assert options["preset"] == "pse"
         assert options["setup_profiles"] == original["setup_profiles"]
 
+        await _finish_reload_and_unload(hass, entry)
         spy_assignments.assert_not_called()
         spy_apply.assert_not_called()
         spy_reconcile.assert_not_called()
@@ -779,6 +791,7 @@ async def test_reconfigure_preserves_setup_profile_record(
         assert entry.data["settings"]["terminal_value_per_kwh"] == 0.5
         assert entry.data["settings"]["refresh_minutes"] == 30
 
+        await _finish_reload_and_unload(hass, entry)
         spy_assignments.assert_not_called()
         spy_apply.assert_not_called()
         spy_reconcile.assert_not_called()
@@ -837,3 +850,4 @@ async def test_legacy_entry_has_no_setup_profiles(
     assert result["type"] == "create_entry"
     assert "setup_profiles" not in entry.data
     assert "setup_profiles" not in entry.options.get("configuration", {})
+    await _finish_reload_and_unload(hass, entry)
