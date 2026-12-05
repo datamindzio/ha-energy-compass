@@ -143,6 +143,10 @@
           "wear_per_kwh": "Wear per kwh",
           "idle_drain_kw": "Idle drain kw",
           "lfp_balance": "Periodic LFP balance charge",
+          "night_balancing": "Night balancing",
+          "night_balance_start": "Night balancing from",
+          "night_balance_end": "Night balancing until",
+          "balance_top_voltage": "Top-of-charge pack voltage (V, 0 = automatic)",
           "balance_interval_days": "Balance interval (days)",
           "balance_hold_minutes": "Balance hold at the top (minutes)",
           "balance_soc_threshold": "Balance SOC threshold",
@@ -339,6 +343,10 @@
           "wear_per_kwh": "Wear per kwh",
           "idle_drain_kw": "Idle drain kw",
           "lfp_balance": "Periodic LFP balance charge",
+          "night_balancing": "Night balancing",
+          "night_balance_start": "Night balancing from",
+          "night_balance_end": "Night balancing until",
+          "balance_top_voltage": "Top-of-charge pack voltage (V, 0 = automatic)",
           "balance_interval_days": "Balance interval (days)",
           "balance_hold_minutes": "Balance hold at the top (minutes)",
           "balance_soc_threshold": "Balance SOC threshold",
@@ -723,6 +731,10 @@
           "wear_per_kwh": "Wear per kwh",
           "idle_drain_kw": "Idle drain kw",
           "lfp_balance": "Periodic LFP balance charge",
+          "night_balancing": "Night balancing",
+          "night_balance_start": "Night balancing from",
+          "night_balance_end": "Night balancing until",
+          "balance_top_voltage": "Top-of-charge pack voltage (V, 0 = automatic)",
           "balance_interval_days": "Balance interval (days)",
           "balance_hold_minutes": "Balance hold at the top (minutes)",
           "balance_soc_threshold": "Balance SOC threshold",
@@ -922,6 +934,10 @@
           "wear_per_kwh": "Wear per kwh",
           "idle_drain_kw": "Idle drain kw",
           "lfp_balance": "Periodic LFP balance charge",
+          "night_balancing": "Night balancing",
+          "night_balance_start": "Night balancing from",
+          "night_balance_end": "Night balancing until",
+          "balance_top_voltage": "Top-of-charge pack voltage (V, 0 = automatic)",
           "balance_interval_days": "Balance interval (days)",
           "balance_hold_minutes": "Balance hold at the top (minutes)",
           "balance_soc_threshold": "Balance SOC threshold",
@@ -1561,6 +1577,9 @@
       }
     },
     "switch": {
+      "night_balancing": {
+        "name": "Night balancing"
+      },
       "deye_pause": {
         "name": "Pause inverter writes"
       }

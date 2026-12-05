@@ -507,6 +507,10 @@ def decide(
             if balance:
                 grid = max(limits.balance_grid_current, grid)
                 direction = "Grid"
+                if operation == "Voltage":
+                    # The BMS ends a balance charge: the program voltage is the top
+                    # of the approved range (the 58.4 V curve point lies outside it).
+                    target_voltage = APPROVED_TOU_VOLTAGE_RANGE[1]
             if not balance and operation == "Voltage":
                 target_voltage = _float(limits.voltage_grid_charge_ceiling)
                 if v >= target_voltage * 10:

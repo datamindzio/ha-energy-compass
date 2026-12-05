@@ -143,6 +143,10 @@
           "wear_per_kwh": "Koszt zużycia baterii na kWh",
           "idle_drain_kw": "Pobór własny falownika z baterii",
           "lfp_balance": "Okresowe balansowanie LFP",
+          "night_balancing": "Nocne balansowanie",
+          "night_balance_start": "Nocne balansowanie od",
+          "night_balance_end": "Nocne balansowanie do",
+          "balance_top_voltage": "Napięcie pełnej baterii (V, 0 = automatycznie)",
           "balance_interval_days": "Odstęp balansowania (dni)",
           "balance_hold_minutes": "Czas trzymania na górze (min)",
           "balance_soc_threshold": "Próg SOC balansowania",
@@ -339,6 +343,10 @@
           "wear_per_kwh": "Koszt zużycia baterii na kWh",
           "idle_drain_kw": "Pobór własny falownika z baterii",
           "lfp_balance": "Okresowe balansowanie LFP",
+          "night_balancing": "Nocne balansowanie",
+          "night_balance_start": "Nocne balansowanie od",
+          "night_balance_end": "Nocne balansowanie do",
+          "balance_top_voltage": "Napięcie pełnej baterii (V, 0 = automatycznie)",
           "balance_interval_days": "Odstęp balansowania (dni)",
           "balance_hold_minutes": "Czas trzymania na górze (min)",
           "balance_soc_threshold": "Próg SOC balansowania",
@@ -723,6 +731,10 @@
           "wear_per_kwh": "Koszt zużycia baterii na kWh",
           "idle_drain_kw": "Pobór własny falownika z baterii",
           "lfp_balance": "Okresowe balansowanie LFP",
+          "night_balancing": "Nocne balansowanie",
+          "night_balance_start": "Nocne balansowanie od",
+          "night_balance_end": "Nocne balansowanie do",
+          "balance_top_voltage": "Napięcie pełnej baterii (V, 0 = automatycznie)",
           "balance_interval_days": "Odstęp balansowania (dni)",
           "balance_hold_minutes": "Czas trzymania na górze (min)",
           "balance_soc_threshold": "Próg SOC balansowania",
@@ -922,6 +934,10 @@
           "wear_per_kwh": "Koszt zużycia baterii na kWh",
           "idle_drain_kw": "Pobór własny falownika z baterii",
           "lfp_balance": "Okresowe balansowanie LFP",
+          "night_balancing": "Nocne balansowanie",
+          "night_balance_start": "Nocne balansowanie od",
+          "night_balance_end": "Nocne balansowanie do",
+          "balance_top_voltage": "Napięcie pełnej baterii (V, 0 = automatycznie)",
           "balance_interval_days": "Odstęp balansowania (dni)",
           "balance_hold_minutes": "Czas trzymania na górze (min)",
           "balance_soc_threshold": "Próg SOC balansowania",
@@ -1561,6 +1577,9 @@
       }
     },
     "switch": {
+      "night_balancing": {
+        "name": "Nocne balansowanie"
+      },
       "deye_pause": {
         "name": "Wstrzymaj zapisy do falownika"
       }

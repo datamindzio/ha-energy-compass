@@ -918,15 +918,21 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         exception = policy.get("safety_exception")
         if exception and now >= parse_timestamp(exception["deadline"]):
             policy["safety_exception"] = None
-        self._commit_battery_direction(
-            {
-                **result,
-                "dispatch_policy": policy,
-                "intervals": rows[mode_start:],
-                "generated_at": rows[mode_start]["start"],
-            },
-            carried_idle=rows[current]["start"] in bridges,
-        )
+        if rows[current].get("night_balance"):
+            # A forced interval is not the plan's choice: nothing to carry past the
+            # window or the switch.
+            self._battery_commitment = None
+            self._dispatch_store.async_delay_save(lambda: self._battery_commitment, 1)
+        else:
+            self._commit_battery_direction(
+                {
+                    **result,
+                    "dispatch_policy": policy,
+                    "intervals": rows[mode_start:],
+                    "generated_at": rows[mode_start]["start"],
+                },
+                carried_idle=rows[current]["start"] in bridges,
+            )
         export_start = current
         if min(rows[current]["discharge_kwh"], rows[current]["grid_export_kwh"]) > 1e-6:
             while (
