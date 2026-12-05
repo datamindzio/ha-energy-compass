@@ -282,27 +282,28 @@ A full anchor is set after a continuous hold (`full_hold_seconds`, at least 1 h,
 
 ## LFP balance
 
-`lfp_balance` adds one optional binary hold window to the dispatch problem so a lithium iron
-phosphate pack can periodically sit at full SOC long enough for its BMS to re-anchor cell voltages.
-The tracker (`balance_tracker.py`) runs unconditionally, independent of whether `lfp_balance` is
-on; the setting only controls whether `runtime.py` turns the tracker's phase into candidate windows
-for the solver. Where a pack voltage is known, the reading it takes is not the SOC but the
-top-of-charge evidence of `balance_evidence.py`: a `CHARGE_PV` or `CHARGE_GRID` balance row of the
-published plan in force, `V ≥ V_top` (`balance_top_voltage`; 0: the estimator's `full_min_voltage`,
-else the controller's `voltage_grid_charge_ceiling × 10`) and no discharge, plus the estimator's own
-full proof under the counter SOC estimator. Once the same run of balance rows has held `V ≥ V_top`
-without a discharge for 5 minutes, the last 2 or more of them with the charge tapered off (at most 2 A
-or 100 W), readings with `V ≥ r·V_top` (`r = balance_rest_voltage_percent / 100`, default 0.95) and no
-discharge count as well. A discharge shorter than 3 minutes at the top, or while counting below it, pauses the hold
-(the time is not counted, `paused_at` in the tracker state) and restarts the 5 minutes; a discharge is over only at a
-reading without it 90 s or more after its last discharging one, so one parted by single quiet minutes counts as one.
-The end of the run, a discharge of 3
-minutes or more, a discharge with `V < V_top` before the end of the charge is proven, `V < r·V_top` or `soc_max_age_seconds` without a definite reading of the battery
-forget the top; without a plan that can say whether a row is in force it is kept for
-`max(soc_max_age_seconds, 2·refresh_minutes)`. The remembered top is stored per entry and survives a
-restart within these limits, never beyond the end of the run. Without any pack voltage it takes the SOC;
-with a voltage but no battery current or power to show the direction, nothing counts
-(`completion_missing_source`, and a Repairs issue while a balance is wanted).
+`lfp_balance` adds one optional binary hold window to the dispatch problem so a lithium iron phosphate
+pack can periodically sit at full SOC long enough for its BMS to re-anchor cell voltages. The tracker
+(`balance_tracker.py`) runs unconditionally, independent of whether `lfp_balance` is on; the setting
+only controls whether `runtime.py` turns the tracker's phase into candidate windows for the solver.
+Where a pack voltage is known, the reading it takes is not the SOC but the top-of-charge evidence of
+`balance_evidence.py`: a `CHARGE_PV` or `CHARGE_GRID` balance row of the published plan in force,
+`V ≥ V_top` (`balance_top_voltage`; 0: the estimator's `full_min_voltage`, else the controller's
+`voltage_grid_charge_ceiling × 10`) and no discharge, plus the estimator's own full proof under the
+counter SOC estimator. Once the same run of balance rows has held `V ≥ V_top` without a discharge for
+5 minutes, the last 2 or more of them with the charge tapered off (at most 2 A or 100 W), readings
+with `V ≥ r·V_top` (`r = balance_rest_voltage_percent / 100`, default 0.95) and no discharge count as
+well. A discharge shorter than 3 minutes at the top, or while counting below it, pauses the hold (the
+time is not counted, `paused_at` in the tracker state) and restarts the 5 minutes; a discharge is over
+only at a reading without it 90 s or more after its last discharging one, so one parted by single quiet
+minutes counts as one. The end of the run, a discharge of 3 minutes or more, a discharge with
+`V < V_top` before the end of the charge is proven, `V < r·V_top` or `soc_max_age_seconds` without a
+definite reading of the battery forget the top; without a plan that can say whether a row is in force it
+is kept for `max(soc_max_age_seconds, 2·refresh_minutes)`. The remembered top is stored per entry and survives a
+restart that comes back within `soc_max_age_seconds` of the last reading, never beyond the end of the
+run. Without any pack voltage it takes the SOC; with a voltage but no battery current or power to show
+the direction, nothing counts (`completion_missing_source`, and a Repairs issue while a balance is
+wanted, removed when the entry is unloaded or disabled).
 
 `engine/balance.candidate_windows` proposes hour-aligned windows `c` of consecutive slots long
 enough to cover `balance_hold_minutes`. While the phase is `due`, only starts within the next 24 h
@@ -386,17 +387,20 @@ With `night_balancing` on, `engine/night_balance.apply` replaces the weekly cand
 is forced when its midpoint lies in a local-time window `[night_balance_start, night_balance_end)`
 (an end at or before the start crosses midnight). In a forced slot `bd_t = 0`, grid charging is open
 (`allow_grid_charge`, the grid-charge price ceiling ignored) and its charge is left out of the daily
-throughput budget. Per window, with deadline `d` = window end − `balance_hold_minutes` (− the
-estimator's full hold), the last slot ending by `d` (past it: the window's last slot) gets
+throughput budget. Per window, the slots of the charge get one target each, in order:
 
 ```text
-E_d + short ≥ T          short ≥ 0, priced at 100 + 10 × max|price| × max(1, import_weight) per kWh
+g_t = eta_charge × max(0, min(charge_kw × Δt, inverter_kw × Δt + pv_t, grid_import_kw × Δt + pv_t − load_t))
+T_t = min(capacity, max(0, T_{t−1} + g_t − drain_t))
+E_t + short_t ≥ T_t          short_t ≥ 0, priced at 100 + 10 × max|price| × max(1, import_weight) per kWh
 ```
 
-where `T = capacity`, or for a window running at slot 0 `min(capacity, initial + the most the
-remaining slots up to d can charge)`. The shortfall price is a model-only term, outside
-`Plan.objective`; it keeps an unfillable window feasible. A window whose deadline lies beyond the
-horizon gets no target yet. From the first forced slot the energy upper bound is full capacity (all
+`T` starts at the initial energy for a window running at slot 0 and at 0 for a later one, whose energy
+at the opening is the plan's own doing. Targets end with the first slot that reaches capacity; the hold
+after it has none, as the pack does not discharge there and a standby loss below the least charge a mode
+may plan could not be made up slot by slot. A horizon ending inside a window leaves the targets of the
+slots it has. The shortfall price is a model-only term, outside `Plan.objective`; it keeps an
+unfillable window feasible. From the first forced slot the energy upper bound is full capacity (all
 slots if the initial energy is already above the ceiling). A forced slot 0 drops the carried
 operating-mode commitment; before that, a carried commitment's clock is moved back so that its minimum
 duration ends no later than the first forced slot starts (a discharge held into the window would leave

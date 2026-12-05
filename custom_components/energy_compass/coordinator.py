@@ -1460,6 +1460,12 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug(
                     "Discarded failed advisory worker during unload", exc_info=True
                 )
+        # An unloaded or disabled entry waits for no balance.
+        ir.async_delete_issue(
+            self.hass,
+            DOMAIN,
+            BALANCE_DIRECTION_ISSUE.format(entry_id=self.entry.entry_id),
+        )
         await self._store.async_save(self._anchors)
         await self._dispatch_store.async_save(self._battery_commitment)
         await self._export_store.async_save(self._export_commitment)

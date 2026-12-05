@@ -2709,7 +2709,8 @@ tygodniowy ani nocny, się nie zakończy, choć <code>completion_evidence</code>
 przełącznik „Nocne balansowanie” pokazują wtedy <code>completion_missing_source: battery_direction</code>
 (inaczej <code>null</code>), a przy włączonym nocnym balansowaniu lub <code>lfp_balance</code> zgłoszenie w Naprawach mówi
 o tym, dopóki źródło się nie znajdzie: podepnij źródło prądu lub mocy albo włącz jeden z tych sensorów
-urządzenia. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC 100 % nigdy nie
+urządzenia. Wyładowanie albo wyłączenie wpisu integracji usuwa to zgłoszenie. Napięcie i prąd są
+czytane co minutę i przy każdym przeliczeniu. Sam SOC 100 % nigdy nie
 kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną, przy bezczynnej albo
 opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze uruchomienie nie
 odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.</p>
@@ -2734,9 +2735,10 @@ pełnej baterii (95 %: 524 V dla 552 V), zmienia się napięcie pełnej baterii 
 wiersz balansu (jest liczony po raz pierwszy po starcie albo jest niepoprawny), góra jest pamiętana do
 dwukrotności <code>refresh_minutes</code> (domyślnie 30 minut) albo <code>soc_max_age_seconds</code>, jeśli to dłużej; te
 minuty nie dają własnego odczytu, a samo trzymanie nadal przeczeka tylko <code>soc_max_age_seconds</code>.
-Zapamiętana góra jest zapisywana, więc restart lub przeładowanie Energy Compass mieszczące się w tych
-granicach zachowuje ją do końca ciągu wierszy balansu. Pakiet, który nie dotarł na górę w wierszu
-balansu, niczego nie dowodzi, choćby długo spoczywał tuż poniżej.</p>
+Zapamiętana góra jest zapisywana, więc restart lub przeładowanie Energy Compass zachowuje ją, w tych
+granicach, do końca ciągu wierszy balansu; jeśli integracja wraca później niż <code>soc_max_age_seconds</code> po
+ostatnim odczycie, góra przepada. Pakiet, który nie dotarł na górę w wierszu balansu, niczego nie
+dowodzi, choćby długo spoczywał tuż poniżej.</p>
 <figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-c22b4f118207-dark.svg"><img src="assets/diagrams/diagram-c22b4f118207.svg" alt="Diagram 11" loading="lazy"></picture></figure>
 <h5 id="krótkie-rozładowanie">Krótkie rozładowanie</h5>
 <p>Gdy pakiet jest na górze w wierszu balansu albo liczy się poniżej niej po zakończeniu ładowania na
@@ -2807,7 +2809,7 @@ Ustawienia <strong>Bateria</strong> zawierają ten sam przełącznik i okno:</p>
 </tr>
 </tbody>
 </table></section>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-c3ab64772453-dark.svg"><img src="assets/diagrams/diagram-c3ab64772453.svg" alt="Diagram 12" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-5a76ec0836d1-dark.svg"><img src="assets/diagrams/diagram-5a76ec0836d1.svg" alt="Diagram 12" loading="lazy"></picture></figure>
 <p>Przy włączonym przełączniku:</p>
 <ul>
 <li>Każdy przedział, którego środek leży w oknie, jest wymuszonym ładowaniem balansującym. Okno trzyma się
@@ -2817,9 +2819,17 @@ Ustawienia <strong>Bateria</strong> zawierają ten sam przełącznik i okno:</p>
   czas, kończy się z otwarciem okna (na przykład eksport w toku przy włączaniu przełącznika).</li>
 <li>Ładowanie z sieci jest tam otwarte niezależnie od <code>allow_grid_charge</code>, sufitu ceny ładowania z sieci
   i dziennego limitu cykli. Wymuszone ładowanie i jego cena są częścią kosztu planu.</li>
-<li>Plan ma pełną baterię na <code>balance_hold_minutes</code> przed końcem okna (przy estymatorze z liczników także
-  na jego pełne wytrzymanie wcześniej) i wybiera wcześniej tanie przedziały. Okno, w którym nie da się
-  naładować do pełna, ładuje, ile się da. Od okna sięgającego poza horyzont jeszcze niczego się nie wymaga.</li>
+<li>Ładowanie zaczyna się z otwarciem okna i idzie z największą mocą, na jaką pozwalają ładowarka,
+  falownik i przyłącze (pomniejszone o pobór domu), aż bateria będzie pełna; potem jest trzymana pełna do
+  końca okna. Tańsza godzina później w oknie go nie opóźnia. Okno, w którym nie da się naładować do pełna,
+  ładuje z tą mocą do końca, a horyzont planu kończący się w środku okna niczego nie zmienia.</li>
+<li>Okno, które jeszcze się nie otworzyło, liczone jest od pustej baterii: plan ma ją pełną nie później,
+  niż byłaby pełna pusta, i może rozłożyć ładowanie dowolnie przed tym momentem. Po otwarciu okna każde
+  przeliczenie liczy od rzeczywistej energii i ładuje od razu.</li>
+<li>Natywny sterownik Deye zapisuje planowany prąd ładowania z sieci, ograniczony do <code>max_grid_current</code>.
+  <code>balance_grid_current</code> to jego dolna granica, która trzyma napięcie, gdy plan nie ma już czego ładować.
+  <code>balance_hold_minutes</code> nie przesuwa nocnego ładowania; określa, jak długo pełna bateria musi być
+  udowodniona, żeby balans się zakończył.</li>
 <li>Plan po oknie startuje od pełnej baterii. Od pierwszego okna energia może przekroczyć <code>soc_ceiling</code>
   poniżej 100 %; po wyłączeniu przy baterii ponad sufitem jest to dozwolone jeszcze 36 godzin, gdy
   bateria się rozładowuje, niezależnie od sposobu wyłączenia (przełącznik albo zapis w opcjach lub
@@ -3810,8 +3820,9 @@ Disabled, ale rozładowanie zostaje na <code>reached_discharge_current</code> (1
 powyżej limitu), więc bateria pokrywa bazowe zużycie domu bez sprzedaży, a większe obciążenia idą z
 sieci; 0 A oddałoby całe zużycie domu sieci przy pełnej baterii. Przedział z planowanym <code>discharge_kwh</code>
 poniżej tolerancji 0,05 kWh (eksport planowany z PV) jest osiągnięty od razu. W wierszu balansowania LFP (<code>balance_hold: true</code>) prąd
-ładowania zostaje przy 100 %, <code>CHARGE_GRID</code> celuje w 100 %, a prąd z sieci wynosi co najmniej
-<code>balance_grid_current</code>. W trybie <code>Voltage</code> wiersz balansu <code>CHARGE_GRID</code> zapisuje 56,0 V, górę
+ładowania zostaje przy 100 %, <code>CHARGE_GRID</code> celuje w 100 %, a prąd z sieci to planowane ładowanie
+z sieci, ograniczone do <code>max_grid_current</code> i nigdy poniżej <code>balance_grid_current</code>. W trybie <code>Voltage</code> wiersz
+balansu <code>CHARGE_GRID</code> zapisuje 56,0 V, górę
 zatwierdzonego zakresu napięć TOU (punkt krzywej 58,4 V leży poza nim), więc
 <code>voltage_grid_charge_ceiling</code> go nie zatrzymuje i ładowanie kończy BMS; nic nie zatrzaskuje „osiągnięty”.
 Cel TOU nie pozwala baterii rozładowywać się przy sieci. <a href="#nocne-balansowanie">Nocny wiersz</a> jest takim
@@ -4266,7 +4277,7 @@ powyższej tabeli.</p>
 <tr>
 <td><code>balance_grid_current</code></td>
 <td>2 A</td>
-<td>minimalny prąd z sieci w wierszu balansowania LFP</td>
+<td>minimalny prąd z sieci w wierszu balansowania (LFP lub nocnego); większe planowane ładowanie jest zapisywane, do <code>max_grid_current</code></td>
 </tr>
 <tr>
 <td><code>reached_discharge_current</code></td>

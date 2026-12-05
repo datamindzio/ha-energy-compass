@@ -131,6 +131,17 @@ REPLANNING = (None, 540.0, False, True)
 CUT_OFF = [CHARGING] * 5 + [TAPERED] * 3
 
 
+@pytest.mark.parametrize("row_active", [True, None])
+def test_a_latch_unobserved_beyond_the_gap_is_forgotten(row_active):
+    """As after a long restart, whether or not a plan is back at the first tick."""
+    _, latch = _follow(CUT_OFF)
+    late = latch.seen_at + GAP + timedelta(seconds=1)
+    _, kept = follow_top(
+        latch, late, row_active, 540.0, False, True, TOP, GAP, max_plan_gap=PLAN_GAP
+    )
+    assert kept is None
+
+
 def test_a_bms_cut_off_at_the_top_completes_on_the_relaxed_pack():
     state, _ = _follow(CUT_OFF + [(True, 538.0, False, True)] * 60)
     assert state["last_completed_at"] == _at(60).isoformat()

@@ -5,9 +5,10 @@ to the window that holds its midpoint, so daylight saving transitions need no
 special case: the skipped hour has no intervals and the repeated one has two.
 
 In a forced interval the battery does not discharge and grid charging is open
-whatever the settings and the tariff say. The pack must be full early enough to
-leave the balance hold before the window ends; a shortfall is priced far above any
-tariff rather than constrained, so a window that cannot be filled never makes the
+whatever the settings and the tariff say. The pack is charged as early as the
+charger and the grid allow and then held full to the end of the window. Each
+interval of that charge is asked for the energy it should end with; a shortfall is
+priced rather than constrained, so a window that cannot be filled never makes the
 plan infeasible.
 """
 
@@ -85,39 +86,49 @@ def forced_slots(
     return tuple((tuple(indices), closes) for indices, closes in runs)
 
 
+def _gain(problem: Problem, index: int) -> float:
+    """The most energy the pack can gain from charging in one interval."""
+    battery, site, slot = problem.battery, problem.site, problem.slots[index]
+    hours = _hours(slot)
+    return battery.eta_charge * max(
+        0.0,
+        min(
+            battery.charge_kw * hours,
+            site.inverter_kw * hours + slot.pv_kwh,
+            # The house draws from the same grid connection.
+            site.grid_import_kw * hours + slot.pv_kwh - slot.load_kwh,
+        ),
+    )
+
+
 def _targets(
-    problem: Problem,
-    runs: tuple[tuple[tuple[int, ...], datetime], ...],
-    lead: timedelta,
+    problem: Problem, runs: tuple[tuple[int, ...], ...]
 ) -> tuple[tuple[int, float], ...]:
-    """The slot each run must be full after, and the energy it can be asked for."""
+    """The energy each interval of a window's charge should end with.
+
+    It is what charging at full power since the window opened reaches, up to the
+    interval that reaches the capacity, so the plan charges first. A window open at
+    slot 0 starts from the energy in the pack. What a later window will find there
+    is the plan's own doing, so it is counted from empty: full no later than an
+    empty pack would be. The plan made once that window is open counts from the
+    real energy.
+
+    Nothing is asked of the hold at the top: the pack does not discharge there, and
+    a standby loss below the least charge a mode may plan could not be made up
+    interval by interval.
+    """
     battery = problem.battery
     drains = drain_schedule(problem)
-    horizon = problem.slots[-1].end.astimezone(UTC)
     targets = []
-    for indices, closes in runs:
-        deadline = closes - lead
-        if deadline > horizon:
-            # The rest of this window is beyond the horizon: a later plan fills it.
-            continue
-        early = [i for i in indices if problem.slots[i].end.astimezone(UTC) <= deadline]
-        # Past the deadline the pack still has to be full when the window closes.
-        due = early or list(indices)
-        energy = battery.capacity_kwh
-        if due[0] == 0:
-            reach = battery.initial_kwh
-            for i in due:
-                slot = problem.slots[i]
-                hours = _hours(slot)
-                power = min(
-                    battery.charge_kw * hours,
-                    problem.site.inverter_kw * hours + slot.pv_kwh,
-                    max(slot.pv_kwh - slot.load_kwh, 0)
-                    + problem.site.grid_import_kw * hours,
-                )
-                reach += battery.eta_charge * power - drains[i]
-            energy = max(0.0, min(energy, reach))
-        targets.append((due[-1], energy))
+    for indices in runs:
+        reach = battery.initial_kwh if indices[0] == 0 else 0.0
+        for i in indices:
+            if reach >= battery.capacity_kwh - _TOL:
+                break
+            reach = min(
+                battery.capacity_kwh, max(0.0, reach + _gain(problem, i) - drains[i])
+            )
+            targets.append((i, reach))
     return tuple(targets)
 
 
@@ -137,22 +148,15 @@ def _ending_by(problem: Problem, opens: datetime) -> Problem:
     return replace(problem, **changes) if changes else problem
 
 
-def apply(
-    problem: Problem,
-    *,
-    start: time,
-    end: time,
-    hold_minutes: float,
-    threshold_kwh: float,
-) -> Problem:
+def apply(problem: Problem, *, start: time, end: time, threshold_kwh: float) -> Problem:
     """Force every interval of the night windows to a balance charge."""
     if problem.battery is None:
         return problem
     zone = ZoneInfo(problem.timezone)
-    runs = forced_slots(problem.slots, zone, start, end)
+    runs = tuple(i for i, _ in forced_slots(problem.slots, zone, start, end))
     if not runs:
         return problem
-    forced = {i for indices, _ in runs for i in indices}
+    forced = {i for indices in runs for i in indices}
     slots = tuple(
         replace(slot, forced_charge=True) if i in forced else slot
         for i, slot in enumerate(problem.slots)
@@ -164,7 +168,6 @@ def apply(
     # only drain back under it at load pace. Before the first forced interval the
     # configured ceiling binds.
     first = 0 if above else min(forced)
-    prices = [abs(s.buy_per_kwh) for s in slots] + [abs(s.sell_per_kwh) for s in slots]
     problem = replace(
         problem,
         slots=slots,
@@ -173,9 +176,10 @@ def apply(
             sorted({*problem.balance_lift_slots, *range(first, len(slots))})
         ),
     )
+    prices = [abs(s.buy_per_kwh) for s in slots] + [abs(s.sell_per_kwh) for s in slots]
     problem = replace(
         problem,
-        night_targets=_targets(problem, runs, timedelta(minutes=hold_minutes)),
+        night_targets=_targets(problem, runs),
         night_shortfall_cost=100.0
         + 10.0 * max(prices) * max(1.0, problem.import_weight),
     )
