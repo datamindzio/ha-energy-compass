@@ -23,6 +23,7 @@ BALANCE_ATTRIBUTES = (
     "hold_required_minutes",
     "threshold_percent",
     "completion_evidence",
+    "completion_missing_source",
     "night_balancing",
     "night_window_start",
     "night_window_end",
