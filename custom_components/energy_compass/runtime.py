@@ -962,7 +962,6 @@ def build_problem(
             problem,
             start=opens,
             end=closes,
-            hold_minutes=tracker.hold_minutes + balance_lead_minutes(config),
             threshold_kwh=battery.capacity_kwh * tracker.threshold_percent / 100,
         )
     elif battery and (

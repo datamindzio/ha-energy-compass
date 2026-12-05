@@ -1831,7 +1831,7 @@ The switch **Night balancing** (`switch.<name>_night_balancing`, default off) ba
 ```mermaid
 flowchart LR
     A[Switch on] --> B[Plan: every window interval is<br/>CHARGE_GRID + balance_hold + night_balance]
-    B --> C[Charge from the grid, full one hold<br/>before the window ends]
+    B --> C[Charge from the grid from the window start<br/>at the allowed power, then hold full]
     C --> D[BMS ends the charge,<br/>no discharge until the window ends]
     D --> E{Top proven for<br/>balance_hold_minutes?}
     E -- yes --> F[Balance completed:<br/>weekly tracker updated]
@@ -1848,10 +1848,17 @@ While the switch is on:
   for example).
 - Grid charging is open there whatever `allow_grid_charge`, the grid-charge price ceiling and the daily
   cycle limit say. The forced charge and its price are part of the plan's cost.
-- The plan has the pack full `balance_hold_minutes` before the window ends (plus the estimator's full
-  hold with the counter SOC estimator), choosing the cheap intervals before that. A window that cannot
-  fill the pack charges as much as it can. A window that reaches past the horizon is asked for nothing
-  yet.
+- The charge starts when the window opens and runs at the most the charger, the inverter and the grid
+  connection (less the house load) allow until the pack is full; the pack is then held full to the end of
+  the window. A cheaper hour later in the window does not delay it. A window that cannot fill the pack
+  charges at that power to its end, and a plan horizon that ends inside a window changes nothing.
+- A window that has not opened yet is counted from an empty pack: the plan has the pack full no later than
+  an empty one would be, and may place the charge anywhere before that. Once the window is open, each
+  calculation counts from the real energy and charges at once.
+- The native Deye controller writes the planned grid charge current, capped by `max_grid_current`.
+  `balance_grid_current` is its floor, which holds the voltage once the plan has no charge left.
+  `balance_hold_minutes` does not move the night charge; it sets how long the full pack must be proven for
+  a completion.
 - The plan after the window starts from a full pack. From the first window on, the energy may exceed a
   `soc_ceiling` below 100 %; after switching off with the pack above the ceiling, that stays allowed for
   36 hours while it drains, however it was switched off (the switch, or a save in the options or
@@ -2558,7 +2565,7 @@ larger loads come from the grid; 0 A would send the whole house load to the grid
 interval whose planned `discharge_kwh` is below the 0.05 kWh tolerance (export planned from PV) is reached
 at once. In an LFP balance row
 (`balance_hold: true`) the charge current stays on at 100 %, `CHARGE_GRID` targets 100 % and the grid
-current is at least `balance_grid_current`. In `Voltage` mode a balance `CHARGE_GRID` row writes 56.0 V,
+current is the planned grid charge, capped by `max_grid_current`, and never below `balance_grid_current`. In `Voltage` mode a balance `CHARGE_GRID` row writes 56.0 V,
 the top of the approved TOU voltage range (the 58.4 V curve point lies outside it), so the
 `voltage_grid_charge_ceiling` does not stop it and the BMS ends the charge; nothing latches "reached".
 The TOU target keeps the battery from discharging on-grid. A [night row](#night-balancing) is such a
@@ -2787,7 +2794,7 @@ takes the values above.
 | `max_current` | 18 A | charge/discharge current cap in forced states |
 | `max_grid_current` | 16 A | grid charging current cap |
 | `hold_grid_current` | 1 A | charge and grid current in `HOLD` |
-| `balance_grid_current` | 2 A | minimum grid current in an LFP balance row |
+| `balance_grid_current` | 2 A | minimum grid current in a balance row (LFP or night); a larger planned charge is written, up to `max_grid_current` |
 | `reached_discharge_current` | 1 A | discharge current after a `DISCHARGE_GRID` interval reached its target (direction Disabled, no selling) |
 | `relinquish_current` | 18 A | charge/discharge current of the base profile |
 | `commissioned_battery_modes` | Capacity | battery modes allowed for physical control |

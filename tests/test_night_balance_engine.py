@@ -45,10 +45,8 @@ def _problem(slots, *, initial=10.0, timezone="UTC", **changes):
     return replace(base, **changes) if changes else base
 
 
-def _apply(problem, hold=60):
-    return night_balance.apply(
-        problem, start=START, end=END, hold_minutes=hold, threshold_kwh=0.99 * CAP
-    )
+def _apply(problem):
+    return night_balance.apply(problem, start=START, end=END, threshold_kwh=0.99 * CAP)
 
 
 def _local(problem):
@@ -76,8 +74,10 @@ def test_window_crosses_midnight():
         "06 04:00",
         "06 05:00",
     ]
-    # Full one hold before the window closes.
-    assert [index for index, _ in problem.night_targets] == [8]
+    # Every interval of the charge is asked for (an empty pack at 8 kW), not just one
+    # deadline; nothing in the hold at the top.
+    assert [index for index, _ in problem.night_targets] == [2, 3, 4, 5]
+    assert [energy for _, energy in problem.night_targets] == [8, 16, 24, CAP]
 
 
 @pytest.mark.parametrize(
@@ -104,7 +104,10 @@ def test_window_follows_local_time_across_dst(day, hours):
 def test_every_night_of_the_horizon_is_forced():
     problem = _apply(_problem(_slots(datetime(2026, 12, 5, 12, tzinfo=UTC), 48)))
     assert len(_forced(problem)) == 16
-    assert len(problem.night_targets) == 2
+    assert [index for index, _ in problem.night_targets] == [
+        *range(10, 14),
+        *range(34, 38),
+    ]
 
 
 def test_forced_plan_charges_to_full_and_never_discharges_in_window():
@@ -121,9 +124,9 @@ def test_forced_plan_charges_to_full_and_never_discharges_in_window():
     plan = solve(problem, time_limit_s=30)
     night = plan.flows[2:10]
     assert all(flow.discharge_kwh <= 1e-6 for flow in night)
-    # Full at 05:00 and held to 06:00; the house runs from the grid meanwhile.
-    assert plan.flows[8].end_soc_kwh == pytest.approx(CAP, abs=1e-4)
-    assert plan.flows[9].end_soc_kwh == pytest.approx(CAP, abs=1e-4)
+    # Full by 02:00 at the latest (an empty pack at 8 kW) and held to 06:00; the
+    # house runs from the grid.
+    assert all(flow.end_soc_kwh == pytest.approx(CAP, abs=1e-4) for flow in night[3:])
     assert all(flow.grid_import_kwh >= 1.0 - 1e-6 for flow in night)
     # The forced charge is bought and paid for in the plan.
     assert plan.grid_cost > normal.grid_cost
@@ -205,8 +208,10 @@ def test_carried_discharge_commitment_does_not_block_the_window():
     assert all(flow.discharge_kwh <= 1e-6 for flow in plan.flows)
 
 
-@pytest.mark.parametrize("since_minutes", [5, 50])
-def test_export_commitment_reaching_into_the_window_ends_where_it_opens(since_minutes):
+@pytest.mark.parametrize(("since_minutes", "committed"), [(5, 3), (50, 1)])
+def test_export_commitment_reaching_into_the_window_ends_where_it_opens(
+    since_minutes, committed
+):
     # The switch goes on while an export run is inside its minimum duration: the
     # run lasts up to the window instead of leaving the evening without a plan.
     first = datetime(2026, 12, 5, 21, 15, tzinfo=UTC)
@@ -225,7 +230,7 @@ def test_export_commitment_reaching_into_the_window_ends_where_it_opens(since_mi
         battery=replace(problem.battery, allow_battery_export=True),
     )
     plan = solve(_apply(problem), time_limit_s=30)
-    assert all(flow.grid_export_kwh > 0 for flow in plan.flows[:3])
+    assert all(flow.grid_export_kwh > 0 for flow in plan.flows[:committed])
     assert all(flow.discharge_kwh <= 1e-6 for flow in plan.flows[3:])
 
 
@@ -243,7 +248,87 @@ def test_commitment_over_before_the_window_keeps_its_clock():
     assert problem.initial_dispatch_mode_since == since
 
 
-def test_horizon_ending_inside_a_window_asks_nothing_yet():
+def test_horizon_ending_inside_a_window_charges_in_the_part_it_sees():
     problem = _apply(_problem(_slots(datetime(2026, 12, 5, 18, tzinfo=UTC), 6)))
     assert len(_forced(problem)) == 2
+    plan = solve(problem, time_limit_s=30)
+    # Counted from empty: 8 kWh by 23:00, 16 by midnight.
+    assert plan.flows[4].end_soc_kwh >= 8.0 - 1e-4
+    assert plan.flows[5].end_soc_kwh >= 16.0 - 1e-4
+
+
+def test_empty_pack_is_charged_first_even_when_later_hours_are_cheaper():
+    slots = _slots(
+        datetime(2026, 12, 5, 22, tzinfo=UTC),
+        8,
+        buy=lambda i: 1.5 if i < 4 else 0.2,
+        minutes=60,
+    )
+    problem = _problem(slots, initial=0.25)
+    problem = replace(problem, battery=replace(problem.battery, charge_kw=3))
+    plan = solve(_apply(problem), time_limit_s=30)
+    # 24.75 kWh missing, 3 kW: maximum power in every interval but the last bit.
+    assert [flow.charge_kwh for flow in plan.flows] == pytest.approx(
+        [3.0] * 8, abs=1e-4
+    )
+
+
+def test_a_window_that_cannot_fill_charges_to_its_very_end():
+    slots = _slots(datetime(2026, 12, 6, 2, tzinfo=UTC), 4, minutes=60)
+    plan = solve(_apply(_problem(slots, initial=0.25)), time_limit_s=30)
+    assert [flow.charge_kwh for flow in plan.flows] == pytest.approx(
+        [8.0] * 3 + [0.75], abs=1e-4
+    )
+    problem = _problem(slots, initial=0.25)
+    problem = replace(problem, battery=replace(problem.battery, charge_kw=2))
+    plan = solve(_apply(problem), time_limit_s=30)
+    assert [flow.charge_kwh for flow in plan.flows] == pytest.approx(
+        [2.0] * 4, abs=1e-4
+    )
+
+
+def test_the_grid_limit_left_by_the_house_caps_the_charge():
+    slots = _slots(datetime(2026, 12, 5, 22, tzinfo=UTC), 8, load=4.0)
+    problem = replace(_problem(slots, initial=0.25), site=SiteLimits(10, 6, 0, False))
+    plan = solve(_apply(problem), time_limit_s=30)
+    assert [flow.charge_kwh for flow in plan.flows] == pytest.approx(
+        [2.0] * 8, abs=1e-4
+    )
+    assert all(flow.grid_import_kwh <= 6.0 + 1e-4 for flow in plan.flows)
+
+
+def test_peak_penalty_does_not_slow_the_forced_charge():
+    slots = _slots(datetime(2026, 12, 5, 22, tzinfo=UTC), 8)
+    problem = _problem(slots, initial=0.25, peak_import_weight=20.0)
+    plan = solve(_apply(problem), time_limit_s=30)
+    assert [flow.charge_kwh for flow in plan.flows[:3]] == pytest.approx(
+        [8.0] * 3, abs=1e-4
+    )
+
+
+def test_a_later_night_is_full_as_early_as_an_empty_pack_could_be():
+    # Cheap only at the end of the next night: the charge may not wait for it.
+    slots = _slots(
+        datetime(2026, 12, 5, 12, tzinfo=UTC),
+        18,
+        buy=lambda i: 0.1 if i >= 16 else 2.0,
+    )
+    plan = solve(_apply(_problem(slots, initial=0.25)), time_limit_s=30)
+    assert all(f.end_soc_kwh == pytest.approx(CAP, abs=1e-4) for f in plan.flows[13:])
+
+
+def test_horizon_ending_inside_a_running_window_charges_at_once():
+    slots = _slots(datetime(2026, 12, 5, 22, tzinfo=UTC), 2)
+    plan = solve(_apply(_problem(slots, initial=0.25)), time_limit_s=30)
+    assert [flow.charge_kwh for flow in plan.flows] == pytest.approx(
+        [8.0, 8.0], abs=1e-4
+    )
+
+
+def test_a_full_pack_in_a_running_window_is_asked_nothing():
+    problem = _apply(
+        _problem(_slots(datetime(2026, 12, 5, 22, tzinfo=UTC), 8), initial=CAP)
+    )
     assert problem.night_targets == ()
+    plan = solve(problem, time_limit_s=30)
+    assert all(f.discharge_kwh <= 1e-6 and f.charge_kwh <= 1e-6 for f in plan.flows)

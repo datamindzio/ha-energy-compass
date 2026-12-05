@@ -2765,7 +2765,7 @@ reports <code>ok</code>, <code>eligible</code>, <code>scheduled</code>, <code>ho
 </tr>
 </tbody>
 </table></section>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-c475e3409031-dark.svg"><img src="assets/diagrams/diagram-c475e3409031.svg" alt="Diagram 12" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-2536da637bc8-dark.svg"><img src="assets/diagrams/diagram-2536da637bc8.svg" alt="Diagram 12" loading="lazy"></picture></figure>
 <p>While the switch is on:</p>
 <ul>
 <li>Every interval whose middle lies in a window is forced to a balance charge. The window follows local
@@ -2776,10 +2776,17 @@ reports <code>ok</code>, <code>eligible</code>, <code>scheduled</code>, <code>ho
   for example).</li>
 <li>Grid charging is open there whatever <code>allow_grid_charge</code>, the grid-charge price ceiling and the daily
   cycle limit say. The forced charge and its price are part of the plan's cost.</li>
-<li>The plan has the pack full <code>balance_hold_minutes</code> before the window ends (plus the estimator's full
-  hold with the counter SOC estimator), choosing the cheap intervals before that. A window that cannot
-  fill the pack charges as much as it can. A window that reaches past the horizon is asked for nothing
-  yet.</li>
+<li>The charge starts when the window opens and runs at the most the charger, the inverter and the grid
+  connection (less the house load) allow until the pack is full; the pack is then held full to the end of
+  the window. A cheaper hour later in the window does not delay it. A window that cannot fill the pack
+  charges at that power to its end, and a plan horizon that ends inside a window changes nothing.</li>
+<li>A window that has not opened yet is counted from an empty pack: the plan has the pack full no later than
+  an empty one would be, and may place the charge anywhere before that. Once the window is open, each
+  calculation counts from the real energy and charges at once.</li>
+<li>The native Deye controller writes the planned grid charge current, capped by <code>max_grid_current</code>.
+  <code>balance_grid_current</code> is its floor, which holds the voltage once the plan has no charge left.
+  <code>balance_hold_minutes</code> does not move the night charge; it sets how long the full pack must be proven for
+  a completion.</li>
 <li>The plan after the window starts from a full pack. From the first window on, the energy may exceed a
   <code>soc_ceiling</code> below 100 %; after switching off with the pack above the ceiling, that stays allowed for
   36 hours while it drains, however it was switched off (the switch, or a save in the options or
@@ -3769,7 +3776,7 @@ larger loads come from the grid; 0 A would send the whole house load to the grid
 interval whose planned <code>discharge_kwh</code> is below the 0.05 kWh tolerance (export planned from PV) is reached
 at once. In an LFP balance row
 (<code>balance_hold: true</code>) the charge current stays on at 100 %, <code>CHARGE_GRID</code> targets 100 % and the grid
-current is at least <code>balance_grid_current</code>. In <code>Voltage</code> mode a balance <code>CHARGE_GRID</code> row writes 56.0 V,
+current is the planned grid charge, capped by <code>max_grid_current</code>, and never below <code>balance_grid_current</code>. In <code>Voltage</code> mode a balance <code>CHARGE_GRID</code> row writes 56.0 V,
 the top of the approved TOU voltage range (the 58.4 V curve point lies outside it), so the
 <code>voltage_grid_charge_ceiling</code> does not stop it and the BMS ends the charge; nothing latches "reached".
 The TOU target keeps the battery from discharging on-grid. A <a href="#night-balancing">night row</a> is such a
@@ -4224,7 +4231,7 @@ takes the values above.</p>
 <tr>
 <td><code>balance_grid_current</code></td>
 <td>2 A</td>
-<td>minimum grid current in an LFP balance row</td>
+<td>minimum grid current in a balance row (LFP or night); a larger planned charge is written, up to <code>max_grid_current</code></td>
 </tr>
 <tr>
 <td><code>reached_discharge_current</code></td>
