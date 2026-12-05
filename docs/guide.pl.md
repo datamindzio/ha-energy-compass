@@ -778,8 +778,9 @@ skok w górę i przechodzi przez to samo przesunięcie odniesienia co rekalibrac
   przełączenie falownika na Capacity wstawia go na profil bazowy (`mode_not_commissioned`) zamiast
   zapisywać progi SOC. Tryb Voltage nie jest dotknięty (jego progi to napięcia). Wycofywany silnik
   blueprintu zachowuje własne wejście `soc_entity` i nie jest zmieniany.
-- *Balansowanie LFP.* Balans uznaje pakiet za pełny tylko na podstawie fizycznego dowodu, a nie przy
-  SOC ≥ progu: kotwicy `full` lub `full_balance` albo trwającego kandydata na pełny (takiego, który
+- *Balansowanie LFP.* Balans zalicza minutę tylko na podstawie [dowodu pełnej baterii](#zakończenie-balansu)
+  (napięcie pakietu, brak rozładowania, obowiązujący wiersz balansu) **oraz** własnego dowodu estymatora,
+  że pakiet jest pełny: kotwicy `full` lub `full_balance` albo trwającego kandydata na pełny (takiego, który
   przetrzymał pełne wytrzymanie, także gdy przez pierwsze 14 dni kandydaci są tylko zapisywani i nie ma kotwicy). Odczyt,
   który arytmetyka dociągnęła do progu, nigdy nie zalicza balansu. Wiersz balansu, którego program Grid
   osiąga swoje napięcie i wchodzi w ogon ładowania, jest takim dowodem, więc ukończony balans jest
@@ -907,6 +908,7 @@ witryny), bez restartu jego kolejki wysyłki. **Rekonfiguracja** zawsze przeład
 | `binary_sensor.<name>_forecast_valid` | Forecast valid | Poprawna prognoza | `on` / `off` |
 | `binary_sensor.<name>_alert` | Alert | Alert | `on` / `off` (diagnostyczny, problem) |
 | `select.<name>_strategy` | Strategy | Strategia | jedna z sześciu strategii |
+| `switch.<name>_night_balancing` | Night balancing | Nocne balansowanie | `on` / `off`, domyślnie `off`; [balansuje baterię co noc](#nocne-balansowanie); niedostępny bez baterii |
 | `sensor.<name>_deye_controller` | Deye controller | Sterownik Deye | znacznik czasu następnego przebiegu sterownika; tylko przy włączonym [sterowniku Deye](#sterownik-falownika-deye-solarman) |
 | `select.<name>_deye_mode` | Deye mode | Tryb sterownika Deye | `Off` / `Simulation` / `Auto`; tylko przy włączonym sterowniku |
 | `sensor.<name>_deye_controller_runtime` | Deye controller runtime | Stan pracy sterownika Deye | kod przebiegu; tylko przy włączonym sterowniku |
@@ -921,8 +923,12 @@ można wyłączyć opcją **Prezentacja → Włącz encje kosztów**, znaczniki 
 **Włącz encje okresów**, a głębokość elastycznego zużycia — **Prognoza kosztu zużycia → Włącz
 głębokość elastycznego zużycia**. Balansowanie baterii jest domyślnie wyłączone i włącza się je
 ustawieniem **LFP balance**; jego atrybuty to `last_completed`, `next_due`, `days_overdue`,
-`planned_start`, `planned_end`, `planned_mode`, `pv_series`, `hold_progress_minutes`, `hold_required_minutes`
-i `threshold_percent`.
+`planned_start`, `planned_end`, `planned_mode`, `pv_series`, `hold_progress_minutes`, `hold_required_minutes`,
+`threshold_percent`, `completion_evidence`, `night_balancing`, `night_window_start`, `night_window_end`,
+`night_window_active` i `night_completed`. Przełącznik **Nocne balansowanie** ma atrybuty
+`night_balance_start`, `night_balance_end`, `night_window_start`, `night_window_end`,
+`night_window_active`, `night_completed`, `last_completed` i `completion_evidence`, więc te same fakty
+są dostępne także przy wyłączonym balansowaniu LFP.
 
 ### Reguła dostępności
 
@@ -1125,7 +1131,8 @@ HOLD.
 
 Zaplanowane [trzymanie balansu LFP](#balansowanie-lfp) nie dodaje osobnego trybu: jego wiersze
 korzystają z `CHARGE_PV` lub `CHARGE_GRID` i mają `balance_hold: true` w atrybucie `intervals`
-planu.
+planu. Wiersze okna [nocnego balansowania](#nocne-balansowanie) to `CHARGE_GRID` z `balance_hold: true`
+i `night_balance: true`.
 
 ### Przejścia i minimalny czas trwania
 
@@ -1734,19 +1741,38 @@ Wymaga źródła PV (inaczej `autonomy_floor_requires_pv`).
 Pakiety LFP potrzebują okresowego pełnego naładowania i krótkiego przetrzymania na górze, aby BMS
 mógł zbalansować cele i ponownie wyzerować odczyt SOC. Przy włączonej opcji **Okresowe
 balansowanie LFP** (`lfp_balance`) Energy Compass śledzi ostatnio zakończony balans i planuje
-następny. Sam licznik dalej obserwuje SOC i przesuwa swój stan nawet przy wyłączonym
+następny. Sam licznik dalej obserwuje i przesuwa swój stan nawet przy wyłączonym
 `lfp_balance` — ustawienie włącza tylko publikowanie okien balansu i encji diagnostycznej.
 
 | Ustawienie | Domyślnie | Znaczenie |
 | --- | --- | --- |
 | `balance_interval_days` | 7 | Dni między zakończonymi balansami |
-| `balance_hold_minutes` | 60 | Minuty, które SOC musi utrzymać na/ponad progiem |
-| `balance_soc_threshold` | 99 % | SOC uznawany za pełny |
+| `balance_hold_minutes` | 60 | Minuty, przez które pełna bateria musi być udowodniona |
+| `balance_soc_threshold` | 99 % | SOC, który plan uznaje za pełny; liczy się też jako pełny, gdy napięcie pakietu nie jest znane |
 | `balance_value` | 5,0 | Wartość zbalansowania w dniu terminu |
+| `balance_top_voltage` | 0 V | Napięcie pakietu uznawane za pełne; 0 = `full_min_voltage` estymatora, a bez niego `voltage_grid_charge_ceiling` × 10 sterownika Deye (552 V) |
 
-Balans **kończy się**, gdy SOC utrzymuje się na/ponad progiem przez cały czas trzymania. Odczyt
-poniżej progu resetuje trzymanie. Liczy się tylko zaobserwowany czas: niedostępny lub nieaktualny
-SOC nie daje zaliczenia, a dwa pełne odczyty odległe o więcej niż `soc_max_age_seconds` zaczynają
+#### Zakończenie balansu
+
+Balans **kończy się**, gdy pełna bateria jest udowodniona przez cały czas trzymania.
+Co to udowadnia, zależy od tego, co instalacja potrafi odczytać (atrybut `completion_evidence`):
+
+| `completion_evidence` | Kiedy | Minuta liczy się, gdy |
+| --- | --- | --- |
+| `voltage` | znane jest napięcie pakietu: powiązanie `voltage` estymatora, a bez niego sensor napięcia baterii urządzenia sterownika Deye | obowiązuje wiersz planu z `balance_hold`, napięcie jest na/ponad napięciem pełnej baterii i bateria się nie rozładowuje (prąd powyżej 0,5 A lub moc powyżej 100 W to rozładowanie); przy estymatorze SOC z liczników także jego własny dowód pełnego pakietu |
+| `soc` | napięcie pakietu nie jest znane (encja SOC z BMS bez powiązań estymatora i bez sterownika Deye) | SOC jest na/ponad `balance_soc_threshold` |
+
+Kierunek baterii pochodzi z powiązania `current` estymatora (a bez niego `power` lub pomiaru
+`battery_power`), a bez nich z sensora `battery_current` (lub `battery_power`) urządzenia sterownika;
+bez żadnego nic się nie liczy. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC
+100 % nigdy nie kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną, przy
+bezczynnej albo opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze
+uruchomienie nie odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.
+Obniż `balance_top_voltage`, jeśli Twój pakiet po zakończeniu ładowania przez BMS spoczywa poniżej
+wartości domyślnej.
+
+Odczyt zaprzeczający pełnej baterii resetuje trzymanie. Liczy się tylko zaobserwowany czas: niedostępny
+lub nieaktualny odczyt nie daje zaliczenia, a dwa pełne odczyty odległe o więcej niż `soc_max_age_seconds` zaczynają
 trzymanie od nowa od późniejszego z nich (trzymanie, którego ostatni pełny odczyt jest starszy,
 nie trwa ani się nie kończy). Zakończenie jest oceniane leniwie — dopóki napływają pełne odczyty,
 trzymanie kończy się przy najbliższym sprawdzeniu, bez potrzeby zmiany stanu. Fazy: `ok` →
@@ -1776,6 +1802,50 @@ Diagnostyczny sensor **Balansowanie baterii** (`sensor.<name>_battery_balance`) 
 `eligible`, `scheduled`, `holding` lub `overdue`, z atrybutami `last_completed`, `next_due`,
 `days_overdue`, `planned_start`, `planned_end`, `planned_mode`, `pv_series`, `hold_progress_minutes`,
 `hold_required_minutes`, `threshold_percent`.
+
+#### Nocne balansowanie
+
+Przełącznik **Nocne balansowanie** (`switch.<name>_night_balancing`, domyślnie wyłączony) balansuje
+baterię **co noc** w oknie czasu lokalnego, domyślnie 22:00–06:00. Przetrwa restarty i przeładowania.
+Ustawienia **Bateria** zawierają ten sam przełącznik i okno:
+
+| Ustawienie | Domyślnie | Znaczenie |
+| --- | --- | --- |
+| `night_balancing` | wył. | Przełącznik |
+| `night_balance_start` | 22:00:00 | Początek okna, czas lokalny |
+| `night_balance_end` | 06:00:00 | Koniec okna; nie późniejszy niż początek oznacza następny dzień |
+
+```mermaid
+flowchart LR
+    A[Przełącznik wł.] --> B[Plan: każdy przedział okna to<br/>CHARGE_GRID + balance_hold + night_balance]
+    B --> C[Ładowanie z sieci, pełna na jedno trzymanie<br/>przed końcem okna]
+    C --> D[BMS kończy ładowanie,<br/>bez rozładowania do końca okna]
+    D --> E{Pełna udowodniona przez<br/>balance_hold_minutes?}
+    E -- tak --> F[Balans zakończony:<br/>licznik tygodniowy zaktualizowany]
+    E -- nie --> G[Niezakończony:<br/>kolejna noc próbuje znowu]
+```
+
+Przy włączonym przełączniku:
+
+- Każdy przedział, którego środek leży w oknie, jest wymuszonym ładowaniem balansującym. Okno trzyma się
+  lokalnego zegara, więc noc zmiany czasu ma godzinę mniej lub więcej. Wymuszona jest każda noc w
+  horyzoncie planu.
+- Bateria nie rozładowuje się w oknie; dom pracuje z sieci.
+- Ładowanie z sieci jest tam otwarte niezależnie od `allow_grid_charge`, sufitu ceny ładowania z sieci
+  i dziennego limitu cykli. Wymuszone ładowanie i jego cena są częścią kosztu planu.
+- Plan ma pełną baterię na `balance_hold_minutes` przed końcem okna (przy estymatorze z liczników także
+  na jego pełne wytrzymanie wcześniej) i wybiera wcześniej tanie przedziały. Okno, w którym nie da się
+  naładować do pełna, ładuje, ile się da. Od okna sięgającego poza horyzont jeszcze niczego się nie wymaga.
+- Plan po oknie startuje od pełnej baterii. Od pierwszego okna energia może przekroczyć `soc_ceiling`
+  poniżej 100 %; po wyłączeniu przy baterii ponad sufitem jest to dozwolone jeszcze 36 godzin, gdy
+  bateria się rozładowuje.
+- Tygodniowe okno balansu nie jest szukane. Zakończona noc to to samo zakończenie, z którego korzysta
+  licznik tygodniowy.
+
+Wyłączenie albo koniec okna wraca do zwykłego planu. Nowy plan może liczyć się kilka minut; do tego czasu
+natywny sterownik Deye od razu traktuje nocne wiersze z zachowanego planu jak `HOLD`. Przestarzały silnik
+blueprint wykonuje zachowane wiersze aż do nowego planu. Awaria sieci ma pierwszeństwo: `BACKUP`
+zastępuje nocny wiersz.
 
 #### Pesymistyczne PV dla okna balansu
 
@@ -1818,7 +1888,7 @@ bez tego źródła okno istniało.
 
 Atrybut `pv_series` sensora Balansowanie baterii oraz atrybut `balance_pv_series` sensora planu podają,
 która seria zdecydowała o oknach kandydujących: `pessimistic`, gdy źródło jest skonfigurowane i
-użyteczne, w przeciwnym razie `median` (także bez źródła); `null`, gdy `lfp_balance` jest wyłączone lub
+użyteczne, w przeciwnym razie `median` (także bez źródła); `null`, gdy `lfp_balance` jest wyłączone, włączone jest nocne balansowanie lub
 nie ma baterii. Źródło jest wejściem opcjonalnym i nigdy nie unieważnia planu. Gdy jest niedostępne,
 nieaktualne, błędne, ujemne lub nie pokrywa horyzontu, okna wracają do serii mediany, a plan niesie
 ostrzeżenie `balance_pessimistic_pv_unavailable`. Zestarzenie się źródła nie wywołuje zmiany stanu, więc
@@ -2473,7 +2543,11 @@ powyżej limitu), więc bateria pokrywa bazowe zużycie domu bez sprzedaży, a w
 sieci; 0 A oddałoby całe zużycie domu sieci przy pełnej baterii. Przedział z planowanym `discharge_kwh`
 poniżej tolerancji 0,05 kWh (eksport planowany z PV) jest osiągnięty od razu. W wierszu balansowania LFP (`balance_hold: true`) prąd
 ładowania zostaje przy 100 %, `CHARGE_GRID` celuje w 100 %, a prąd z sieci wynosi co najmniej
-`balance_grid_current`. W trybie `Voltage` falownik kończy ładowanie na napięciu pakietu, a źródło SOC oparte na
+`balance_grid_current`. W trybie `Voltage` wiersz balansu `CHARGE_GRID` zapisuje 56,0 V, górę
+zatwierdzonego zakresu napięć TOU (punkt krzywej 58,4 V leży poza nim), więc
+`voltage_grid_charge_ceiling` go nie zatrzymuje i ładowanie kończy BMS; nic nie zatrzaskuje „osiągnięty”.
+Cel TOU nie pozwala baterii rozładowywać się przy sieci. [Nocny wiersz](#nocne-balansowanie) jest takim
+wierszem, gdy przełącznik jest włączony, a po wyłączeniu działa jak `HOLD`. W trybie `Voltage` falownik kończy ładowanie na napięciu pakietu, a źródło SOC oparte na
 liczniku może pokazać 100 % przed pełnym naładowaniem. Dlatego przy SOC ≥ 100 % w `HOLD`, `CHARGE_PV` i
 `SELF_CONSUME` sterownik zostawia zwykły limit prądu ładowania (z tą samą histerezą, więc bez zapisów 0 A
 wokół granicy) zamiast prądu bufora. Prąd sieciowy wynosi 0 A, więc jedynym
@@ -2703,7 +2777,7 @@ powyższej tabeli.
 | `relinquish_current` | 18 A | prąd ładowania/rozładowania profilu bazowego |
 | `commissioned_battery_modes` | Capacity | tryby baterii dopuszczone do sterowania fizycznego |
 | `discharge_energy_entity` | brak | licznik energii rozładowania baterii (kWh); w trybie Voltage kończy przedziały `DISCHARGE_GRID` po zaplanowanej energii |
-| `voltage_grid_charge_ceiling` | 55,2 V | napięcie TOU dla `CHARGE_GRID` w trybie Voltage (49,5–56,0 V); energię niesie planowany prąd z sieci |
+| `voltage_grid_charge_ceiling` | 55,2 V | napięcie TOU dla `CHARGE_GRID` w trybie Voltage (49,5–56,0 V); energię niesie planowany prąd z sieci. Wiersz balansu zapisuje 56,0 V |
 | `old_writers` | brak | automatyzacje, które muszą być wyłączone przed każdym zapisem |
 
 Pojemność i sprawności ładowania i rozładowania nie są już wejściami: blueprint używa wartości, z którymi

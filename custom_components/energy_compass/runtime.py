@@ -965,7 +965,9 @@ def build_problem(
             hold_minutes=tracker.hold_minutes + balance_lead_minutes(config),
             threshold_kwh=battery.capacity_kwh * tracker.threshold_percent / 100,
         )
-    elif battery and (values["lfp_balance"] or _draining_from_balance(config, battery, now)):
+    elif battery and (
+        values["lfp_balance"] or _draining_from_balance(config, battery, now)
+    ):
         tracker = balance_settings(values)
         threshold_kwh = battery.capacity_kwh * tracker.threshold_percent / 100
         balance_series = "median"

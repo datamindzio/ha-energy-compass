@@ -54,7 +54,9 @@ def _sources(hass, *, volts=533, amps=0.5, soc=100):
 
 
 async def _setup(hass, config):
-    entry = MockConfigEntry(domain="energy_compass", data=config, title="Home", version=3)
+    entry = MockConfigEntry(
+        domain="energy_compass", data=config, title="Home", version=3
+    )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)

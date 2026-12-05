@@ -63,7 +63,9 @@ def _midpoint(slot: Slot) -> datetime:
 
 
 def _hours(slot: Slot) -> float:
-    return (slot.end.astimezone(UTC) - slot.start.astimezone(UTC)).total_seconds() / 3600
+    return (
+        slot.end.astimezone(UTC) - slot.start.astimezone(UTC)
+    ).total_seconds() / 3600
 
 
 def forced_slots(

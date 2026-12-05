@@ -41,7 +41,9 @@ class NightBalancingSwitch(EnergyCompassEntity, SwitchEntity):
         settings = self.coordinator.configuration["settings"]
         report = self.coordinator.balance_report() or {}
         return {
-            **{key: settings.get(key, default) for key, default in NIGHT_WINDOW.items()},
+            **{
+                key: settings.get(key, default) for key, default in NIGHT_WINDOW.items()
+            },
             **{key: report.get(key) for key in NIGHT_ATTRIBUTES},
         }
 

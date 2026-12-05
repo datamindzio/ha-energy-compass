@@ -267,6 +267,7 @@
             <tr><th scope="row"><a href="#forecast_valid">Forecast valid</a></th><td>on / off</td><td>Does a published plan still cover now?</td></tr>
             <tr><th scope="row"><a href="#alert">Alert</a></th><td>on / off</td><td>Why did the latest input check or calculation fail?</td></tr>
             <tr><th scope="row"><a href="#strategy">Strategy</a></th><td>One of six strategies</td><td>Which objective bundle does the optimizer solve?</td></tr>
+            <tr><th scope="row"><a href="#night_balancing">Night balancing</a></th><td>On / off</td><td>Is the battery balanced every night?</td></tr>
             <tr><th scope="row"><a href="#deye_controller">Deye controller</a></th><td>Timestamp</td><td>When must the Deye controller blueprint run next?</td></tr>
             <tr><th scope="row"><a href="#deye_mode">Deye mode</a></th><td>Off / Simulation / Auto</td><td>Is the Deye controller allowed to write?</td></tr>
             <tr><th scope="row"><a href="#deye_runtime">Deye controller runtime</a></th><td>Runtime code</td><td>What did the Deye controller last decide and confirm?</td></tr>
@@ -480,8 +481,27 @@
         <code>planned_start</code>, <code>planned_end</code>, <code>planned_mode</code>,
         <code>pv_series</code> (<code>median</code> or <code>pessimistic</code>: the PV series that decided the
         window candidates; see the optional pessimistic PV source), <code>hold_progress_minutes</code>, <code>hold_required_minutes</code> and
-        <code>threshold_percent</code>.</p>
+        <code>threshold_percent</code>, <code>completion_evidence</code> (<code>voltage</code> or <code>soc</code>),
+        <code>night_balancing</code>, <code>night_window_start</code>, <code>night_window_end</code>,
+        <code>night_window_active</code> and <code>night_completed</code>.</p>
+        <p>Where a pack voltage is known, the hold counts only while a balance row of the plan is in force,
+        the voltage is at the top and the battery does not discharge; a SOC of 100 % alone never completes a balance.</p>
         <p><strong>Unavailable:</strong> only before the balance tracker has loaded from storage.</p>
+      </article>
+
+      <article id="night_balancing">
+        <h3>Night balancing</h3>
+        <p class="entity-meta"><code>night_balancing</code> · <span lang="pl">Nocne balansowanie</span> · Switch, default off</p>
+        <p>While on, the battery is balanced every night in the local window <code>night_balance_start</code>–<code>night_balance_end</code>
+        (22:00–06:00 by default): every interval of the window is <code>CHARGE_GRID</code> with <code>balance_hold</code> and
+        <code>night_balance</code>, the pack is planned full before the window ends and does not discharge in it. The native Deye
+        controller does not stop at the grid-charge voltage ceiling there; a grid outage still takes priority. Attributes:
+        <code>night_balance_start</code>, <code>night_balance_end</code>, <code>night_window_start</code>,
+        <code>night_window_end</code>, <code>night_window_active</code>, <code>night_completed</code>,
+        <code>last_completed</code> and <code>completion_evidence</code>. Details in the
+        <a href="guide.en.html#night-balancing">states and strategies guide</a>
+        (<a href="guide.pl.html#nocne-balansowanie" lang="pl">wersja polska</a>).</p>
+        <p><strong>Unavailable:</strong> without a battery.</p>
       </article>
 
       <article id="soc_estimator">

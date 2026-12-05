@@ -284,9 +284,13 @@ A full anchor is set after a continuous hold (`full_hold_seconds`, at least 1 h,
 
 `lfp_balance` adds one optional binary hold window to the dispatch problem so a lithium iron
 phosphate pack can periodically sit at full SOC long enough for its BMS to re-anchor cell voltages.
-The tracker (`balance_tracker.py`) runs unconditionally from observed SOC, independent of whether
-`lfp_balance` is on; the setting only controls whether `runtime.py` turns the tracker's phase into
-candidate windows for the solver.
+The tracker (`balance_tracker.py`) runs unconditionally, independent of whether `lfp_balance` is
+on; the setting only controls whether `runtime.py` turns the tracker's phase into candidate windows
+for the solver. Where a pack voltage is known, the reading it takes is not the SOC but the
+top-of-charge evidence of `balance_evidence.py`: a balance row of the published plan in force,
+`V ≥ balance_top_voltage` (0: the estimator's `full_min_voltage`, else the controller's
+`voltage_grid_charge_ceiling × 10`) and no discharge, plus the estimator's own full proof under the
+counter SOC estimator. Without any pack voltage it takes the SOC.
 
 `engine/balance.candidate_windows` proposes hour-aligned windows `c` of consecutive slots long
 enough to cover `balance_hold_minutes`. While the phase is `due`, only starts within the next 24 h
@@ -363,6 +367,27 @@ freezes the dispatch plan's choice before probes run: if the baseline plan picke
 probe problem keeps only that one window with `balance_fixed=True` and `balance_miss_cost=0`; if
 the baseline missed the balance entirely, probes see no balance windows at all. Either way the lift
 slots are kept so the probe's energy bounds match the pinned choice.
+
+## Night balancing
+
+With `night_balancing` on, `engine/night_balance.apply` replaces the weekly candidate windows. A slot
+is forced when its midpoint lies in a local-time window `[night_balance_start, night_balance_end)`
+(an end at or before the start crosses midnight). In a forced slot `bd_t = 0`, grid charging is open
+(`allow_grid_charge`, the grid-charge price ceiling ignored) and its charge is left out of the daily
+throughput budget. Per window, with deadline `d` = window end − `balance_hold_minutes` (− the
+estimator's full hold), the last slot ending by `d` (past it: the window's last slot) gets
+
+```text
+E_d + short ≥ T          short ≥ 0, priced at 100 + 10 × max|price| × max(1, import_weight) per kWh
+```
+
+where `T = capacity`, or for a window running at slot 0 `min(capacity, initial + the most the
+remaining slots up to d can charge)`. The shortfall price is a model-only term, outside
+`Plan.objective`; it keeps an unfillable window feasible. A window whose deadline lies beyond the
+horizon gets no target yet. From the first forced slot the energy upper bound is full capacity (all
+slots if the initial energy is already above the ceiling). A forced slot 0 drops the carried
+operating-mode commitment, and the coordinator stores none from a forced row. The published rows of
+forced slots are `CHARGE_GRID` with `balance_hold` and `night_balance`.
 
 ## Dispatch strategies
 
