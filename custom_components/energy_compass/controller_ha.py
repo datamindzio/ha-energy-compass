@@ -1,7 +1,6 @@
 """Home Assistant adapter for the Deye controller state: store, session and timers."""
 
 import logging
-import math
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -52,13 +51,22 @@ _PACKAGE_DOMAINS = {
 }
 
 
-def controller_session(hass: HomeAssistant, entry_id: str) -> float:
-    """The session stamp of this Core process, shared by reloads of the entry."""
-    data = hass.data.setdefault(DOMAIN, {})
-    process = data.setdefault(
-        PROCESS_SESSION, float(math.ceil(dt_util.utcnow().timestamp()))
+def process_session(hass: HomeAssistant) -> float:
+    """The session stamp of this Core process, taken before its first plan.
+
+    Not rounded: the first solve starts during the setup that stamps it, and a plan
+    is executable only if generated at or after the stamp.
+    """
+    return hass.data.setdefault(DOMAIN, {}).setdefault(
+        PROCESS_SESSION, dt_util.utcnow().timestamp()
     )
-    return data.setdefault(ENTRY_SESSIONS, {}).setdefault(entry_id, process)
+
+
+def controller_session(hass: HomeAssistant, entry_id: str) -> float:
+    """The session stamp of an entry: the process one unless a package was imported."""
+    process = process_session(hass)
+    sessions = hass.data[DOMAIN].setdefault(ENTRY_SESSIONS, {})
+    return sessions.setdefault(entry_id, process)
 
 
 def solarman_devices(hass: HomeAssistant) -> set[str]:

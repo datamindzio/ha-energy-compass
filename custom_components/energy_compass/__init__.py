@@ -1,13 +1,11 @@
 """Configurable household energy advice; the optional Deye controller writes the inverter."""
 
-import math
 from copy import deepcopy
 
 from homeassistant.const import Platform
 from homeassistant.helpers import config_validation as cv
-from homeassistant.util import dt as dt_util
 
-from .controller_ha import PROCESS_SESSION, DeyeController, async_auto_enable
+from .controller_ha import DeyeController, async_auto_enable, process_session
 from .controller_services import async_register as async_register_controller_services
 from .coordinator import EnergyCompassCoordinator
 from .notifications_ha import STORE_KEY, WindowNotifier
@@ -51,9 +49,7 @@ async def async_setup(hass, config) -> bool:
     async_register_backfill(hass)
     async_register_controller_services(hass)
     async_register_notification_services(hass)
-    hass.data.setdefault(DOMAIN, {}).setdefault(
-        PROCESS_SESSION, float(math.ceil(dt_util.utcnow().timestamp()))
-    )
+    process_session(hass)
     return True
 
 
