@@ -2484,8 +2484,10 @@ persists, each publication revokes again but keeps the time of the first revocat
 entry unload or reload is not an error: the accepted plan is kept in the integration's store and
 executes while Energy Compass recalculates. After a Home Assistant restart the controller stays on the
 base profile until the first plan of the new session, because a plan accepted in an earlier run is
-dropped when the session changes. Saving the integration options does not reload the entry in most
-cases ([Saving options](#saving-options)), and when it does, the accepted plan is kept.
+dropped when the session changes. The session starts when Home Assistant loads the integration, before
+its first calculation, so the first plan after the restart counts, even when its calculation starts
+within the same second. Saving the integration options does not reload the entry in most cases
+([Saving options](#saving-options)), and when it does, the accepted plan is kept.
 
 `plan_reason` summarizes the verdict; the blueprint maps it to its (Polish) reasons in this order:
 
