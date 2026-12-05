@@ -1,6 +1,6 @@
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -15,6 +15,7 @@ from controller_support import (
     tick,
 )
 from homeassistant.config_entries import ConfigEntryState  # noqa: F401
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.energy_compass import controller as core
@@ -108,6 +109,58 @@ async def test_reload_reuses_the_session(hass, controller_site):
     assert await hass.config_entries.async_reload(controller_site.entry_id)
     await hass.async_block_till_done()
     assert controller_of(controller_site).session == first
+
+
+@pytest.mark.parametrize("restart", [False, True])
+async def test_first_solve_in_the_second_of_the_setup_is_accepted(
+    recorder_mock, hass, enable_custom_integrations, freezer, restart
+):
+    """The first solve is dispatched by the setup that stamps the session.
+
+    On a Core restart it took its snapshot 47 ms before the next full second and the
+    controller refused it until the following solve.
+    """
+    freezer.move_to("2026-10-08T17:00:30.953000+00:00")
+    device = register_solarman(hass)
+    entry = MockConfigEntry(
+        domain="energy_compass",
+        data=default_configuration("EUR", "UTC"),
+        options={"controller": {"enabled": True, "device_id": device.id}},
+        title="Synthetic",
+        version=3,
+    )
+    entry.add_to_hass(hass)
+
+    async def first_solve(coordinator):
+        freezer.tick(timedelta(milliseconds=1))
+        coordinator.async_set_updated_data(
+            publication(generated_at=dt_util.utcnow().isoformat())
+        )
+
+    with patch.object(EnergyCompassCoordinator, "async_recalculate", first_solve):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        if restart:
+            hass.data.pop("energy_compass")
+            freezer.move_to("2026-10-08T17:05:00.953000+00:00")
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+    controller = controller_of(entry)
+    generation = entry.runtime_data.data["generated_at"]
+    assert controller.state.accepted["generated_at"] == generation
+    assert controller.view()[1]["plan_reason"] == "ok"
+    assert [event.kind for event in controller.state.history] == (
+        ["accepted", "dropped", "accepted"] if restart else ["accepted"]
+    )
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_plan_from_before_the_session_is_still_refused(controller_site):
+    controller = controller_of(controller_site)
+    before = datetime.fromtimestamp(controller.session, UTC) - timedelta(milliseconds=1)
+    publish(controller_site, publication(generated_at=before.isoformat()))
+    assert controller.state.accepted is None
+    assert controller.view()[1]["plan_reason"] == "session"
 
 
 async def test_state_is_the_next_event_and_advances_one_second_later(

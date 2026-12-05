@@ -2561,8 +2561,10 @@ każda publikacja unieważnia ponownie, ale zachowuje czas pierwszego unieważni
 Zatrzymanie lub przeładowanie wpisu nie jest błędem: zaakceptowany plan zostaje w magazynie integracji
 i jest wykonywany, gdy Energy Compass liczy ponownie. Po restarcie Home Assistant sterownik trzyma profil
 bazowy do pierwszego planu nowej sesji, bo plan zaakceptowany we wcześniejszym uruchomieniu jest
-porzucany przy zmianie sesji. Zapis opcji integracji zwykle nie przeładowuje wpisu
-([Zapis opcji](#zapis-opcji)), a gdy przeładowuje, zaakceptowany plan zostaje.
+porzucany przy zmianie sesji. Sesja zaczyna się, gdy Home Assistant ładuje integrację, przed jej
+pierwszym przeliczeniem, więc pierwszy plan po restarcie się liczy, także gdy jego przeliczenie rusza w
+tej samej sekundzie. Zapis opcji integracji zwykle nie przeładowuje wpisu ([Zapis opcji](#zapis-opcji)),
+a gdy przeładowuje, zaakceptowany plan zostaje.
 
 `plan_reason` podsumowuje werdykt; blueprint zamienia go na swoje (polskie) powody w tej kolejności:
 
