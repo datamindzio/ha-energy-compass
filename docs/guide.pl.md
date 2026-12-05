@@ -4,7 +4,7 @@
 
 Przewodnik opisuje działanie Energy Compass, wszystkie stany, jakie mogą zgłaszać jego encje,
 warunki, w których każdy stan występuje, oraz sześć strategii dyspozycji. Dotyczy wersji
-**0.1.47**. Matematyczny kontrakt każdej reguły opisuje [model i ograniczenia](model.md) (EN), a
+**0.1.48**. Matematyczny kontrakt każdej reguły opisuje [model i ograniczenia](model.md) (EN), a
 instalację opisuje sekcja [Instalacja](#instalacja), a dashboardy — [przewodnik instalacji](installation.md) (EN).
 
 Energy Compass jest **doradczy**. Liczy plan i publikuje go jako encje Home Assistant. Wysyła
@@ -1752,6 +1752,7 @@ następny. Sam licznik dalej obserwuje i przesuwa swój stan nawet przy wyłącz
 | `balance_soc_threshold` | 99 % | SOC, który plan uznaje za pełny; liczy się też jako pełny, gdy napięcie pakietu nie jest znane |
 | `balance_value` | 5,0 | Wartość zbalansowania w dniu terminu |
 | `balance_top_voltage` | 0 V | Napięcie pakietu uznawane za pełne; 0 = `full_min_voltage` estymatora, a bez niego `voltage_grid_charge_ceiling` × 10 sterownika Deye (552 V) |
+| `balance_rest_voltage_percent` | 95 % | Jak nisko, jako część napięcia pełnej baterii, pakiet może spoczywać, gdy ładowanie [skończyło się na górze](#spoczynek-po-zakończeniu-ładowania) (524 V dla 552 V); 90–100 % |
 
 #### Zakończenie balansu
 
@@ -1760,7 +1761,7 @@ Co to udowadnia, zależy od tego, co instalacja potrafi odczytać (atrybut `comp
 
 | `completion_evidence` | Kiedy | Minuta liczy się, gdy |
 | --- | --- | --- |
-| `voltage` | znane jest napięcie pakietu: powiązanie `voltage` estymatora, a bez niego sensor napięcia baterii urządzenia sterownika Deye | obowiązuje wiersz planu z `balance_hold` (`CHARGE_PV` lub `CHARGE_GRID`), bateria się nie rozładowuje (prąd powyżej 0,5 A lub moc powyżej 100 W to rozładowanie) i napięcie jest na/ponad napięciem pełnej baterii albo pakiet [spoczywa po zakończeniu ładowania na górze](#spoczynek-po-zakończeniu-ładowania); przy estymatorze SOC z liczników także jego własny dowód pełnego pakietu |
+| `voltage` | znane jest napięcie pakietu: powiązanie `voltage` estymatora, a bez niego sensor napięcia baterii urządzenia sterownika Deye | obowiązuje wiersz planu z `balance_hold` (`CHARGE_PV` lub `CHARGE_GRID`), bateria się nie rozładowuje (prąd powyżej 0,5 A lub moc powyżej 100 W to rozładowanie; [krótkie rozładowanie](#krótkie-rozładowanie) wstrzymuje trzymanie) i napięcie jest na/ponad napięciem pełnej baterii albo pakiet [spoczywa po zakończeniu ładowania na górze](#spoczynek-po-zakończeniu-ładowania); przy estymatorze SOC z liczników także jego własny dowód pełnego pakietu |
 | `soc` | napięcie pakietu nie jest znane (encja SOC z BMS bez powiązań estymatora i bez sterownika Deye) | SOC jest na/ponad `balance_soc_threshold` |
 
 Kierunek baterii pochodzi z powiązania `current` estymatora (a bez niego `power` lub pomiaru
@@ -1770,7 +1771,8 @@ tygodniowy ani nocny, się nie zakończy, choć `completion_evidence` pokazuje `
 przełącznik „Nocne balansowanie” pokazują wtedy `completion_missing_source: battery_direction`
 (inaczej `null`), a przy włączonym nocnym balansowaniu lub `lfp_balance` zgłoszenie w Naprawach mówi
 o tym, dopóki źródło się nie znajdzie: podepnij źródło prądu lub mocy albo włącz jeden z tych sensorów
-urządzenia. Wyładowanie lub wyłączenie wpisu usuwa to zgłoszenie. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC 100 % nigdy nie
+urządzenia. Wyładowanie albo wyłączenie wpisu integracji usuwa to zgłoszenie. Napięcie i prąd są
+czytane co minutę i przy każdym przeliczeniu. Sam SOC 100 % nigdy nie
 kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną, przy bezczynnej albo
 opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze uruchomienie nie
 odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.
@@ -1778,28 +1780,48 @@ odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodnion
 ##### Spoczynek po zakończeniu ładowania
 
 Pakiet LFP, którego ładowanie kończy się na górze (odcina je BMS albo wygasa faza stałego napięcia),
-opada poniżej napięcia pełnej baterii, na przykład z 552 V do 540–545 V. Te minuty nadal się liczą, gdy
-**w tym samym ciągu wierszy balansu** pakiet był na/ponad górą bez rozładowania, a ładowanie od tego
-czasu wygasło (najwyżej 2 A lub 100 W; bezczynność się liczy). Od tej chwili krótkie doładowanie poniżej
-góry też się liczy. Góra zostaje zapomniana, a trzymanie zaczyna się od nowa, gdy kończą się wiersze
-balansu, bateria się rozładowuje, napięcie spada poniżej 97 % napięcia pełnej baterii (535 V dla 552 V)
-albo przez `soc_max_age_seconds` nie ma jednoznacznego odczytu. Góra jest zapisywana razem z trzymaniem,
-więc restart lub przeładowanie Energy Compass ją zachowuje; gdy integracja wraca później niż
-`soc_max_age_seconds` po ostatnim jednoznacznym odczycie, zapomina ją. Pakiet, który nie dotarł na górę
-w wierszu balansu, niczego nie dowodzi, choćby długo spoczywał tuż poniżej.
+opada poniżej napięcia pełnej baterii, na przykład z 552 V do 533–545 V. Te minuty nadal się liczą, gdy
+**w tym samym ciągu wierszy balansu** wystąpiły oba warunki:
+
+- pakiet był na/ponad górą bez rozładowania przez co najmniej **5 minut** bez przerwy oraz
+- ładowanie wygasło (najwyżej 2 A lub 100 W; bezczynność się liczy), **póki pakiet był jeszcze na
+  górze**, przez co najmniej **2 minuty**.
+
+Pojedynczy odczyt na górze, po którym chmura zabiera ładowanie i napięcie, niczego więc nie dowodzi.
+Nie dowodzi też ładowanie, które urywa się między dwoma odczytami, gdy napięcie jest już poniżej góry:
+taki balans się nie kończy i następny próbuje ponownie. Od udowodnionego końca ładowania krótkie
+doładowanie poniżej góry też się liczy.
+
+Góra zostaje zapomniana, a trzymanie zaczyna się od nowa, gdy kończy się ciąg wierszy balansu, bateria
+rozładowuje się przez 3 minuty lub dłużej, napięcie spada poniżej `balance_rest_voltage_percent`
+napięcia pełnej baterii (95 %: 524 V dla 552 V), zmienia się napięcie pełnej baterii albo przez
+`soc_max_age_seconds` nie ma jednoznacznego odczytu baterii. Póki żaden plan nie mówi, czy obowiązuje
+wiersz balansu (jest liczony po raz pierwszy po starcie albo jest niepoprawny), góra jest pamiętana do
+dwukrotności `refresh_minutes` (domyślnie 30 minut) albo `soc_max_age_seconds`, jeśli to dłużej; te
+minuty nie dają własnego odczytu, a samo trzymanie nadal przeczeka tylko `soc_max_age_seconds`.
+Zapamiętana góra jest zapisywana, więc restart lub przeładowanie Energy Compass zachowuje ją, w tych
+granicach, do końca ciągu wierszy balansu; jeśli integracja wraca później niż `soc_max_age_seconds` po
+ostatnim odczycie, góra przepada. Pakiet, który nie dotarł na górę w wierszu balansu, niczego nie
+dowodzi, choćby długo spoczywał tuż poniżej.
 
 ```mermaid
 flowchart TD
-    A[Wiersz balansu, bez rozładowania,<br/>napięcie na lub ponad górą] --> B[Minuta się liczy;<br/>góra zapamiętana]
-    B --> C{Napięcie poniżej góry?}
-    C -- nie --> B
-    C -- "tak, nadal się ładuje<br/>(nigdy nie wygasło)" --> D[Minuta się nie liczy]
-    D --> C
-    C -- "tak, ładowanie wygasło<br/>(teraz lub wcześniej)" --> E[Minuta się liczy]
-    E --> C
-    B --> F[Koniec wierszy, rozładowanie, poniżej 97 %<br/>lub brak odczytów: góra zapomniana]
-    E --> F
+    A[Wiersz balansu, bez rozładowania,<br/>napięcie na lub ponad górą] --> B[Minuta się liczy]
+    B --> C{"5 min na górze i ładowanie<br/>wygasłe tam przez 2 min?"}
+    C -- nie --> D{Napięcie nadal na górze?}
+    D -- tak --> B
+    D -- nie --> X[Minuta się nie liczy,<br/>trzymanie od nowa]
+    C -- tak --> E[Góra zapamiętana i zapisana:<br/>liczą się minuty do progu spoczynku]
+    E --> F[Koniec ciągu wierszy, rozładowanie 3 min,<br/>poniżej progu spoczynku lub brak odczytów:<br/>góra zapomniana]
 ```
+
+##### Krótkie rozładowanie
+
+Gdy pakiet jest na górze w wierszu balansu albo liczy się poniżej niej po zakończeniu ładowania na
+górze, rozładowanie krótsze niż 3 minuty (czajnik, zaszumiony odczyt) wstrzymuje trzymanie: jego czas
+się nie liczy, ale postęp zostaje. Rozładowanie trwające 3
+minuty lub dłużej zaczyna trzymanie od nowa i zapomina górę. Rozładowanie poniżej progu spoczynku
+robi to od razu.
 
 Odczyt zaprzeczający pełnej baterii resetuje trzymanie. Liczy się tylko zaobserwowany czas: niedostępny
 lub nieaktualny odczyt nie daje zaliczenia, a dwa pełne odczyty odległe o więcej niż `soc_max_age_seconds` zaczynają
@@ -3187,7 +3209,7 @@ jak podany szereg prognoz.
 | --- | --- |
 | `complete` | Pełne pokrycie odniesienia, wszystkie próby udane. |
 | `available_reference_horizon` | Pokrycie źródeł krótsze niż żądany horyzont odniesienia; percentyle z dostępnych danych. |
-| `reference_horizon_uncovered` | Zarezerwowany w tłumaczeniach; nie jest emitowany w 0.1.47. |
+| `reference_horizon_uncovered` | Zarezerwowany w tłumaczeniach; nie jest emitowany w 0.1.48. |
 | `reference_probe_failed` | Co najmniej jedna próba odniesienia nie powiodła się lub zabrakło czasu. |
 | `short_source_coverage` | Pokrycie cen/prognoz kończy się przed żądanym horyzontem planowania. |
 | `current_guidance_unavailable` | Próba dla bieżącego przedziału nieznana; późniejsze okna mogą być poprawne. |

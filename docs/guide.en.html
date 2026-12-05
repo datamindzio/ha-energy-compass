@@ -155,7 +155,7 @@
 <p><strong>English</strong> · <a href="guide.pl.html">Polski</a></p>
 <p>This guide explains what Energy Compass does, every state its entities can report and the
 conditions that produce each state, and the six dispatch strategies. It describes release
-<strong>0.1.47</strong>. The mathematical contract behind each rule lives in <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/model.md">model and limitations</a>;
+<strong>0.1.48</strong>. The mathematical contract behind each rule lives in <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/model.md">model and limitations</a>;
 installation is described in the <a href="#installation">Installation</a> section, and dashboards in the
 <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/installation.md">installation guide</a>.</p>
 <p>Energy Compass is <strong>advisory</strong>. It computes a plan and publishes it as Home Assistant entities. It
@@ -2628,6 +2628,11 @@ windows and the diagnostic sensor.</p>
 <td>0 V</td>
 <td>Pack voltage that counts as top of charge; 0 = the estimator's <code>full_min_voltage</code>, else <code>voltage_grid_charge_ceiling</code> × 10 of the Deye controller (552 V)</td>
 </tr>
+<tr>
+<td><code>balance_rest_voltage_percent</code></td>
+<td>95 %</td>
+<td>How low the pack may rest, as a share of the top voltage, after the charge <a href="#resting-after-the-charge-ends">ended at the top</a> (524 V for 552 V); 90–100 %</td>
+</tr>
 </tbody>
 </table></section>
 <h4 id="balance-completion">Balance completion</h4>
@@ -2645,7 +2650,7 @@ proves it depends on what the installation can read (<code>completion_evidence</
 <tr>
 <td><code>voltage</code></td>
 <td>a pack voltage is known: the estimator's <code>voltage</code> binding, else the battery voltage sensor of the Deye controller's device</td>
-<td>a <code>balance_hold</code> row (<code>CHARGE_PV</code> or <code>CHARGE_GRID</code>) of the plan is in force, the battery does not discharge (current above 0.5 A, or power above 100 W, is discharging) and the voltage is at or above the top voltage, or the pack <a href="#resting-after-the-charge-ends">rests after the charge ended at the top</a>; with the counter SOC estimator, also its own proof of a full pack</td>
+<td>a <code>balance_hold</code> row (<code>CHARGE_PV</code> or <code>CHARGE_GRID</code>) of the plan is in force, the battery does not discharge (current above 0.5 A, or power above 100 W, is discharging; a <a href="#short-discharge">short discharge</a> pauses the hold) and the voltage is at or above the top voltage, or the pack <a href="#resting-after-the-charge-ends">rests after the charge ended at the top</a>; with the counter SOC estimator, also its own proof of a full pack</td>
 </tr>
 <tr>
 <td><code>soc</code></td>
@@ -2668,15 +2673,35 @@ For the same reason the first start does not replay SOC history there: the balan
 proven.</p>
 <h5 id="resting-after-the-charge-ends">Resting after the charge ends</h5>
 <p>An LFP pack whose charge ends at the top (the BMS cuts it off, or the constant-voltage tail runs out)
-relaxes below the top voltage, for example from 552 V to 540–545 V. Those minutes keep counting once
-<strong>the same balance row run</strong> has seen the pack at or above the top without discharging, and the charge
-has since tapered off (at most 2 A, or 100 W; idle counts). From then on a short recharge below the top
-counts too. The top is forgotten, and the hold restarts, when the balance rows end, the battery
-discharges, the voltage falls below 97 % of the top voltage (535 V for 552 V), or no definite reading
-arrives for <code>soc_max_age_seconds</code>. It is stored with the hold, so a restart or reload of Energy Compass
-keeps it; one that comes back more than <code>soc_max_age_seconds</code> after the last definite reading forgets it.
-A pack that never reached the top in a balance row proves nothing, however long it rests just below.</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-18d23e517e79-dark.svg"><img src="assets/diagrams/diagram-18d23e517e79.svg" alt="Diagram 11" loading="lazy"></picture></figure>
+relaxes below the top voltage, for example from 552 V to 533–545 V. Those minutes keep counting once
+<strong>the same balance row run</strong> has seen both of these:</p>
+<ul>
+<li>the pack at or above the top without discharging for at least <strong>5 minutes</strong> without a break, and</li>
+<li>the charge tapered off (at most 2 A, or 100 W; idle counts) <strong>while still at the top</strong>, for at least
+  <strong>2 minutes</strong>.</li>
+</ul>
+<p>A single reading at the top, followed by a cloud that takes the charge and the voltage away, therefore
+proves nothing. Nor does a charge that stops between two readings with the voltage already below the
+top: that balance does not complete and the next one tries again. From the proven end of the charge on,
+a short recharge below the top counts too.</p>
+<p>The top is forgotten, and the hold restarts, when the run of balance rows ends, the battery discharges
+for 3 minutes or more, the voltage falls below <code>balance_rest_voltage_percent</code> of the top voltage (95 %:
+524 V for 552 V), the top voltage changes, or no definite reading of the battery arrives for
+<code>soc_max_age_seconds</code>. While no plan can say whether a balance row is in force (it is being
+recalculated for the first time after a start, or is invalid), the top is kept for up to twice
+<code>refresh_minutes</code> (30 minutes by default), or <code>soc_max_age_seconds</code> if that is longer; those minutes
+give no reading of their own, and the hold itself still bridges only <code>soc_max_age_seconds</code>. The
+remembered top is stored, so a restart or reload of Energy Compass keeps it, within these limits,
+until the run of balance rows ends; one that comes back more than <code>soc_max_age_seconds</code> after the last
+reading forgets it. A pack that never reached the top in a balance row proves nothing, however long it
+rests just below.</p>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-5a1fb71193a5-dark.svg"><img src="assets/diagrams/diagram-5a1fb71193a5.svg" alt="Diagram 11" loading="lazy"></picture></figure>
+<h5 id="short-discharge">Short discharge</h5>
+<p>Once the pack is at the top in a balance row, or counts below it after the charge ended there, a
+discharge shorter than 3 minutes (a kettle, a noisy reading) pauses the hold: its time does not count,
+but the progress is kept. A discharge lasting 3
+minutes or more restarts the hold and forgets the top. A discharge below the rest floor does so at
+once.</p>
 <p>A reading that disproves the top restarts the hold. Only observed time counts: an unavailable or
 stale reading gives no credit, and two full readings more than <code>soc_max_age_seconds</code> apart restart the
 hold from the later one (a hold whose last full reading is older than that is neither holding nor
@@ -4664,7 +4689,7 @@ series you give it.</p>
 </tr>
 <tr>
 <td><code>reference_horizon_uncovered</code></td>
-<td>Reserved in translations; not emitted by 0.1.47.</td>
+<td>Reserved in translations; not emitted by 0.1.48.</td>
 </tr>
 <tr>
 <td><code>reference_probe_failed</code></td>
