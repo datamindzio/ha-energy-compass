@@ -1847,7 +1847,7 @@ Ustawienia **Bateria** zawierają ten sam przełącznik i okno:
 ```mermaid
 flowchart LR
     A[Przełącznik wł.] --> B[Plan: każdy przedział okna to<br/>CHARGE_GRID + balance_hold + night_balance]
-    B --> C[Ładowanie z sieci, pełna na jedno trzymanie<br/>przed końcem okna]
+    B --> C[Ładowanie z sieci od początku okna<br/>z dozwoloną mocą, potem trzymanie pełnej]
     C --> D[BMS kończy ładowanie,<br/>bez rozładowania do końca okna]
     D --> E{Pełna udowodniona przez<br/>balance_hold_minutes?}
     E -- tak --> F[Balans zakończony:<br/>licznik tygodniowy zaktualizowany]
@@ -1863,9 +1863,17 @@ Przy włączonym przełączniku:
   czas, kończy się z otwarciem okna (na przykład eksport w toku przy włączaniu przełącznika).
 - Ładowanie z sieci jest tam otwarte niezależnie od `allow_grid_charge`, sufitu ceny ładowania z sieci
   i dziennego limitu cykli. Wymuszone ładowanie i jego cena są częścią kosztu planu.
-- Plan ma pełną baterię na `balance_hold_minutes` przed końcem okna (przy estymatorze z liczników także
-  na jego pełne wytrzymanie wcześniej) i wybiera wcześniej tanie przedziały. Okno, w którym nie da się
-  naładować do pełna, ładuje, ile się da. Od okna sięgającego poza horyzont jeszcze niczego się nie wymaga.
+- Ładowanie zaczyna się z otwarciem okna i idzie z największą mocą, na jaką pozwalają ładowarka,
+  falownik i przyłącze (pomniejszone o pobór domu), aż bateria będzie pełna; potem jest trzymana pełna do
+  końca okna. Tańsza godzina później w oknie go nie opóźnia. Okno, w którym nie da się naładować do pełna,
+  ładuje z tą mocą do końca, a horyzont planu kończący się w środku okna niczego nie zmienia.
+- Okno, które jeszcze się nie otworzyło, liczone jest od pustej baterii: plan ma ją pełną nie później,
+  niż byłaby pełna pusta, i może rozłożyć ładowanie dowolnie przed tym momentem. Po otwarciu okna każde
+  przeliczenie liczy od rzeczywistej energii i ładuje od razu.
+- Natywny sterownik Deye zapisuje planowany prąd ładowania z sieci, ograniczony do `max_grid_current`.
+  `balance_grid_current` to jego dolna granica, która trzyma napięcie, gdy plan nie ma już czego ładować.
+  `balance_hold_minutes` nie przesuwa nocnego ładowania; określa, jak długo pełna bateria musi być
+  udowodniona, żeby balans się zakończył.
 - Plan po oknie startuje od pełnej baterii. Od pierwszego okna energia może przekroczyć `soc_ceiling`
   poniżej 100 %; po wyłączeniu przy baterii ponad sufitem jest to dozwolone jeszcze 36 godzin, gdy
   bateria się rozładowuje, niezależnie od sposobu wyłączenia (przełącznik albo zapis w opcjach lub
@@ -2573,8 +2581,9 @@ Disabled, ale rozładowanie zostaje na `reached_discharge_current` (1 A, ok. 530
 powyżej limitu), więc bateria pokrywa bazowe zużycie domu bez sprzedaży, a większe obciążenia idą z
 sieci; 0 A oddałoby całe zużycie domu sieci przy pełnej baterii. Przedział z planowanym `discharge_kwh`
 poniżej tolerancji 0,05 kWh (eksport planowany z PV) jest osiągnięty od razu. W wierszu balansowania LFP (`balance_hold: true`) prąd
-ładowania zostaje przy 100 %, `CHARGE_GRID` celuje w 100 %, a prąd z sieci wynosi co najmniej
-`balance_grid_current`. W trybie `Voltage` wiersz balansu `CHARGE_GRID` zapisuje 56,0 V, górę
+ładowania zostaje przy 100 %, `CHARGE_GRID` celuje w 100 %, a prąd z sieci to planowane ładowanie
+z sieci, ograniczone do `max_grid_current` i nigdy poniżej `balance_grid_current`. W trybie `Voltage` wiersz
+balansu `CHARGE_GRID` zapisuje 56,0 V, górę
 zatwierdzonego zakresu napięć TOU (punkt krzywej 58,4 V leży poza nim), więc
 `voltage_grid_charge_ceiling` go nie zatrzymuje i ładowanie kończy BMS; nic nie zatrzaskuje „osiągnięty”.
 Cel TOU nie pozwala baterii rozładowywać się przy sieci. [Nocny wiersz](#nocne-balansowanie) jest takim
@@ -2803,7 +2812,7 @@ powyższej tabeli.
 | `max_current` | 18 A | limit prądu ładowania/rozładowania w stanach wymuszonych |
 | `max_grid_current` | 16 A | limit prądu ładowania z sieci |
 | `hold_grid_current` | 1 A | prąd ładowania i z sieci w `HOLD` |
-| `balance_grid_current` | 2 A | minimalny prąd z sieci w wierszu balansowania LFP |
+| `balance_grid_current` | 2 A | minimalny prąd z sieci w wierszu balansowania (LFP lub nocnego); większe planowane ładowanie jest zapisywane, do `max_grid_current` |
 | `reached_discharge_current` | 1 A | prąd rozładowania po osiągnięciu celu przedziału `DISCHARGE_GRID` (kierunek Disabled, bez sprzedaży) |
 | `relinquish_current` | 18 A | prąd ładowania/rozładowania profilu bazowego |
 | `commissioned_battery_modes` | Capacity | tryby baterii dopuszczone do sterowania fizycznego |

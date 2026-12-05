@@ -286,7 +286,7 @@ def _constrain_balance(
 def _constrain_night(
     model: _Model, problem: Problem, vectors: list[dict[str, int]]
 ) -> None:
-    """Charge the pack full by each night window's deadline, priced if it cannot."""
+    """Charge the pack in the night windows, a missing kWh priced instead of banned."""
     for index, energy in problem.night_targets:
         v = vectors[index]
         short = model.variable(upper=energy, cost=problem.night_shortfall_cost)

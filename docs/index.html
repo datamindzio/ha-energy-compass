@@ -497,8 +497,8 @@
         <p class="entity-meta"><code>night_balancing</code> · <span lang="pl">Nocne balansowanie</span> · Switch, default off</p>
         <p>While on, the battery is balanced every night in the local window <code>night_balance_start</code>–<code>night_balance_end</code>
         (22:00–06:00 by default): every interval of the window is <code>CHARGE_GRID</code> with <code>balance_hold</code> and
-        <code>night_balance</code>, the pack is planned full before the window ends and does not discharge in it. The native Deye
-        controller does not stop at the grid-charge voltage ceiling there; a grid outage still takes priority. Attributes:
+        <code>night_balance</code>, the pack is charged from the window start at the power the charger and the grid allow, then held
+        full, and does not discharge in it. The native Deye controller does not stop at the grid-charge voltage ceiling there; a grid outage still takes priority. Attributes:
         <code>night_balance_start</code>, <code>night_balance_end</code>, <code>night_window_start</code>,
         <code>night_window_end</code>, <code>night_window_active</code>, <code>night_completed</code>,
         <code>last_completed</code>, <code>completion_evidence</code> and <code>completion_missing_source</code>. Details in the
