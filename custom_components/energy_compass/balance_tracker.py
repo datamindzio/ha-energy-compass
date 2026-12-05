@@ -4,6 +4,8 @@
 A balance counts once SOC stays at or above the threshold for the whole hold.
 Where the pack voltage is known the caller passes top-of-charge evidence as that
 reading instead of the SOC (`balance_evidence.py`).
+A discharge too short to end the hold pauses it (`PAUSED`): that time does not
+count.
 Only observed time counts: readings further apart than the SOC max age break
 the hold, and a hold whose latest full reading went stale neither holds nor
 completes. Completion is evaluated lazily while the hold is fresh, so an
@@ -19,6 +21,9 @@ from .settings import NUMBERS
 
 SENSOR_STATES = ("ok", "eligible", "scheduled", "holding", "overdue")
 STATE_KEYS = ("last_completed_at", "hold_started_at", "last_full_at")
+# Stored only while a hold is paused.
+_PAUSED_AT = "paused_at"
+PAUSED = "paused"
 _LEAD = timedelta(days=2)
 # Capacity-derived percentages land a hair under round thresholds (99 % of
 # 24.6 kWh reads 98.99999999999999).
@@ -71,7 +76,7 @@ def empty_state() -> dict:
 
 def valid_state(raw) -> bool:
     """Stored state is a dict of known keys, each None or an aware ISO time."""
-    if not isinstance(raw, dict) or not set(raw) <= set(STATE_KEYS):
+    if not isinstance(raw, dict) or not set(raw) <= {*STATE_KEYS, _PAUSED_AT}:
         return False
     for key in STATE_KEYS[:2]:
         if key not in raw:
@@ -104,12 +109,31 @@ def _fresh(last_full: datetime | None, at: datetime, settings: BalanceSettings):
     return last_full is not None and at - last_full <= settings.max_gap
 
 
+def _pause(state: dict, at: datetime, settings: BalanceSettings) -> dict:
+    """Keep the progress of the hold while the time since its last reading passes."""
+    started = _time(state.get("hold_started_at"))
+    last_full = _time(state.get("last_full_at"))
+    if started is None or last_full is None or not _fresh(last_full, at, settings):
+        return dict(state)
+    return {
+        **state,
+        "hold_started_at": _iso(started + (at - last_full)),
+        "last_full_at": _iso(at),
+        _PAUSED_AT: _iso(at),
+    }
+
+
 def observe(
-    state: dict, soc_percent: float | None, at: datetime, settings: BalanceSettings
+    state: dict,
+    soc_percent: float | str | None,
+    at: datetime,
+    settings: BalanceSettings,
 ) -> dict:
     """Advance the hold with one SOC reading; None (unavailable) freezes it."""
     if soc_percent is None:
         return dict(state)
+    if soc_percent == PAUSED:
+        return _pause(state, at, settings)
     last = _time(state.get("last_completed_at"))
     started = _time(state.get("hold_started_at"))
     last_full = _time(state.get("last_full_at"))
@@ -147,10 +171,16 @@ def _fresh_hold(state: dict, now: datetime, settings: BalanceSettings):
     return started
 
 
+def _clock(state: dict, now: datetime) -> datetime:
+    """The time up to which the hold runs: a paused one stands still."""
+    paused = _time(state.get(_PAUSED_AT))
+    return now if paused is None else min(now, paused)
+
+
 def _completed(state: dict, now: datetime, settings: BalanceSettings):
     last = _time(state.get("last_completed_at"))
     started = _fresh_hold(state, now, settings)
-    if started is not None and now - started >= settings.hold:
+    if started is not None and _clock(state, now) - started >= settings.hold:
         candidate = started + settings.hold
         return candidate if last is None or candidate > last else last
     return last
@@ -162,7 +192,7 @@ def _holding(state: dict, now: datetime, settings: BalanceSettings) -> bool:
     return (
         started is not None
         and (last is None or started > last)
-        and now - started < settings.hold
+        and _clock(state, now) - started < settings.hold
     )
 
 
@@ -184,7 +214,7 @@ def status(state: dict, now: datetime, settings: BalanceSettings) -> dict:
     progress = 0.0
     if holding:
         started = _time(state["hold_started_at"])
-        progress = round((now - started).total_seconds() / 60, 1)
+        progress = round((_clock(state, now) - started).total_seconds() / 60, 1)
     return {
         "phase": "holding" if holding else due_phase,
         # Phase ignoring an active hold: a hold right after a completion is

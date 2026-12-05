@@ -2671,6 +2671,11 @@ następny. Sam licznik dalej obserwuje i przesuwa swój stan nawet przy wyłącz
 <td>0 V</td>
 <td>Napięcie pakietu uznawane za pełne; 0 = <code>full_min_voltage</code> estymatora, a bez niego <code>voltage_grid_charge_ceiling</code> × 10 sterownika Deye (552 V)</td>
 </tr>
+<tr>
+<td><code>balance_rest_voltage_percent</code></td>
+<td>95 %</td>
+<td>Jak nisko, jako część napięcia pełnej baterii, pakiet może spoczywać, gdy ładowanie <a href="#spoczynek-po-zakończeniu-ładowania">skończyło się na górze</a> (524 V dla 552 V); 90–100 %</td>
+</tr>
 </tbody>
 </table></section>
 <h4 id="zakończenie-balansu">Zakończenie balansu</h4>
@@ -2688,7 +2693,7 @@ Co to udowadnia, zależy od tego, co instalacja potrafi odczytać (atrybut <code
 <tr>
 <td><code>voltage</code></td>
 <td>znane jest napięcie pakietu: powiązanie <code>voltage</code> estymatora, a bez niego sensor napięcia baterii urządzenia sterownika Deye</td>
-<td>obowiązuje wiersz planu z <code>balance_hold</code> (<code>CHARGE_PV</code> lub <code>CHARGE_GRID</code>), bateria się nie rozładowuje (prąd powyżej 0,5 A lub moc powyżej 100 W to rozładowanie) i napięcie jest na/ponad napięciem pełnej baterii albo pakiet <a href="#spoczynek-po-zakończeniu-ładowania">spoczywa po zakończeniu ładowania na górze</a>; przy estymatorze SOC z liczników także jego własny dowód pełnego pakietu</td>
+<td>obowiązuje wiersz planu z <code>balance_hold</code> (<code>CHARGE_PV</code> lub <code>CHARGE_GRID</code>), bateria się nie rozładowuje (prąd powyżej 0,5 A lub moc powyżej 100 W to rozładowanie; <a href="#krótkie-rozładowanie">krótkie rozładowanie</a> wstrzymuje trzymanie) i napięcie jest na/ponad napięciem pełnej baterii albo pakiet <a href="#spoczynek-po-zakończeniu-ładowania">spoczywa po zakończeniu ładowania na górze</a>; przy estymatorze SOC z liczników także jego własny dowód pełnego pakietu</td>
 </tr>
 <tr>
 <td><code>soc</code></td>
@@ -2710,15 +2715,34 @@ opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pie
 odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.</p>
 <h5 id="spoczynek-po-zakończeniu-ładowania">Spoczynek po zakończeniu ładowania</h5>
 <p>Pakiet LFP, którego ładowanie kończy się na górze (odcina je BMS albo wygasa faza stałego napięcia),
-opada poniżej napięcia pełnej baterii, na przykład z 552 V do 540–545 V. Te minuty nadal się liczą, gdy
-<strong>w tym samym ciągu wierszy balansu</strong> pakiet był na/ponad górą bez rozładowania, a ładowanie od tego
-czasu wygasło (najwyżej 2 A lub 100 W; bezczynność się liczy). Od tej chwili krótkie doładowanie poniżej
-góry też się liczy. Góra zostaje zapomniana, a trzymanie zaczyna się od nowa, gdy kończą się wiersze
-balansu, bateria się rozładowuje, napięcie spada poniżej 97 % napięcia pełnej baterii (535 V dla 552 V)
-albo przez <code>soc_max_age_seconds</code> nie ma jednoznacznego odczytu. Zapomina ją też restart lub
-przeładowanie Energy Compass. Pakiet, który nie dotarł na górę w wierszu balansu, niczego nie dowodzi,
-choćby długo spoczywał tuż poniżej.</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-01c13aa0da98-dark.svg"><img src="assets/diagrams/diagram-01c13aa0da98.svg" alt="Diagram 11" loading="lazy"></picture></figure>
+opada poniżej napięcia pełnej baterii, na przykład z 552 V do 533–545 V. Te minuty nadal się liczą, gdy
+<strong>w tym samym ciągu wierszy balansu</strong> wystąpiły oba warunki:</p>
+<ul>
+<li>pakiet był na/ponad górą bez rozładowania przez co najmniej <strong>5 minut</strong> bez przerwy oraz</li>
+<li>ładowanie wygasło (najwyżej 2 A lub 100 W; bezczynność się liczy), <strong>póki pakiet był jeszcze na
+  górze</strong>, przez co najmniej <strong>2 minuty</strong>.</li>
+</ul>
+<p>Pojedynczy odczyt na górze, po którym chmura zabiera ładowanie i napięcie, niczego więc nie dowodzi.
+Nie dowodzi też ładowanie, które urywa się między dwoma odczytami, gdy napięcie jest już poniżej góry:
+taki balans się nie kończy i następny próbuje ponownie. Od udowodnionego końca ładowania krótkie
+doładowanie poniżej góry też się liczy.</p>
+<p>Góra zostaje zapomniana, a trzymanie zaczyna się od nowa, gdy kończy się ciąg wierszy balansu, bateria
+rozładowuje się przez 3 minuty lub dłużej, napięcie spada poniżej <code>balance_rest_voltage_percent</code>
+napięcia pełnej baterii (95 %: 524 V dla 552 V), zmienia się napięcie pełnej baterii albo przez
+<code>soc_max_age_seconds</code> nie ma jednoznacznego odczytu baterii. Póki żaden plan nie mówi, czy obowiązuje
+wiersz balansu (jest liczony po raz pierwszy po starcie albo jest niepoprawny), góra jest pamiętana do
+dwukrotności <code>refresh_minutes</code> (domyślnie 30 minut) albo <code>soc_max_age_seconds</code>, jeśli to dłużej; te
+minuty nie dają własnego odczytu, a samo trzymanie nadal przeczeka tylko <code>soc_max_age_seconds</code>.
+Zapamiętana góra jest zapisywana, więc restart lub przeładowanie Energy Compass mieszczące się w tych
+granicach zachowuje ją do końca ciągu wierszy balansu. Pakiet, który nie dotarł na górę w wierszu
+balansu, niczego nie dowodzi, choćby długo spoczywał tuż poniżej.</p>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-c22b4f118207-dark.svg"><img src="assets/diagrams/diagram-c22b4f118207.svg" alt="Diagram 11" loading="lazy"></picture></figure>
+<h5 id="krótkie-rozładowanie">Krótkie rozładowanie</h5>
+<p>Gdy pakiet jest na górze w wierszu balansu albo liczy się poniżej niej po zakończeniu ładowania na
+górze, rozładowanie krótsze niż 3 minuty (czajnik, zaszumiony odczyt) wstrzymuje trzymanie: jego czas
+się nie liczy, ale postęp zostaje. Rozładowanie trwające 3
+minuty lub dłużej zaczyna trzymanie od nowa i zapomina górę. Rozładowanie poniżej progu spoczynku
+robi to od razu.</p>
 <p>Odczyt zaprzeczający pełnej baterii resetuje trzymanie. Liczy się tylko zaobserwowany czas: niedostępny
 lub nieaktualny odczyt nie daje zaliczenia, a dwa pełne odczyty odległe o więcej niż <code>soc_max_age_seconds</code> zaczynają
 trzymanie od nowa od późniejszego z nich (trzymanie, którego ostatni pełny odczyt jest starszy,
