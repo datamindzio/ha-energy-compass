@@ -762,8 +762,9 @@ reports confirm it).
   (`mode_not_commissioned`) instead of writing SOC thresholds. Voltage mode is unaffected (its
   thresholds are voltages). The deprecated blueprint engine keeps its own `soc_entity` input and is
   not changed.
-- *LFP balance.* A balance counts a pack as full only on physical evidence, not at SOC ≥ the
-  threshold: a `full` or `full_balance` anchor, or a standing full candidate (one that has held the full hold,
+- *LFP balance.* A balance counts a minute only on [top-of-charge evidence](#balance-completion) (pack
+  voltage, no discharge, a balance row in force) **and** the estimator's own proof of a full pack: a
+  `full` or `full_balance` anchor, or a standing full candidate (one that has held the full hold,
   also while the first 14 days only log candidates and apply no anchor). A reading the arithmetic
   pushed to the threshold never credits a balance. A balance row whose Grid program reaches its voltage
   and tapers is such evidence, so a completed balance is recorded and not planned again every day.
@@ -891,6 +892,7 @@ reloads.
 | `binary_sensor.<name>_forecast_valid` | Forecast valid | Poprawna prognoza | `on` / `off` |
 | `binary_sensor.<name>_alert` | Alert | Alert | `on` / `off` (diagnostic, problem) |
 | `select.<name>_strategy` | Strategy | Strategia | one of six strategies |
+| `switch.<name>_night_balancing` | Night balancing | Nocne balansowanie | `on` / `off`, default `off`; [balances the pack every night](#night-balancing); unavailable without a battery |
 | `sensor.<name>_deye_controller` | Deye controller | Sterownik Deye | timestamp of the next controller run; only with the [Deye controller](#deye-inverter-controller-solarman) enabled |
 | `select.<name>_deye_mode` | Deye mode | Tryb sterownika Deye | `Off` / `Simulation` / `Auto`; only with the controller enabled |
 | `sensor.<name>_deye_controller_runtime` | Deye controller runtime | Stan pracy sterownika Deye | runtime code; only with the controller enabled |
@@ -905,7 +907,12 @@ can be disabled with **Presentation → Expose costs**, window timestamps with
 **Expose windows**, and flexible depth with **Consumption outlook → Enable flexible energy depth**.
 Battery balance is disabled by default and enabled with the **LFP balance** setting; its
 attributes carry `last_completed`, `next_due`, `days_overdue`, `planned_start`, `planned_end`,
-`planned_mode`, `pv_series`, `hold_progress_minutes`, `hold_required_minutes` and `threshold_percent`.
+`planned_mode`, `pv_series`, `hold_progress_minutes`, `hold_required_minutes`, `threshold_percent`,
+`completion_evidence`, `night_balancing`, `night_window_start`, `night_window_end`,
+`night_window_active` and `night_completed`. The **Night balancing** switch carries
+`night_balance_start`, `night_balance_end`, `night_window_start`, `night_window_end`,
+`night_window_active`, `night_completed`, `last_completed` and `completion_evidence`, so the same
+facts are there while LFP balance is off.
 
 ### Availability rule
 
@@ -1105,7 +1112,9 @@ When mode duration is disabled (`minimum_mode_minutes = 0`), the display state i
 by precedence: CURTAIL → CHARGE_GRID → CHARGE_PV → DISCHARGE_GRID → SELF_CONSUME → HOLD.
 
 A planned [LFP balance hold](#lfp-balance-charge) does not add a mode: its rows reuse `CHARGE_PV` or
-`CHARGE_GRID` and carry `balance_hold: true` in the plan's `intervals` attribute.
+`CHARGE_GRID` and carry `balance_hold: true` in the plan's `intervals` attribute. The rows of a
+[night balancing](#night-balancing) window are `CHARGE_GRID` with `balance_hold: true` and
+`night_balance: true`.
 
 ### Transitions and minimum duration
 
@@ -1689,23 +1698,42 @@ source (`autonomy_floor_requires_pv` otherwise).
 LFP packs need a periodic full charge and a short hold at the top so the BMS can
 balance cells and re-anchor its SOC. With **Periodic LFP balance charge**
 (`lfp_balance`) on, Energy Compass tracks the last completed balance and plans
-the next one. The tracker itself keeps observing SOC and advancing its state even
+the next one. The tracker itself keeps observing and advancing its state even
 while `lfp_balance` is off; turning the setting on only starts publishing balance
 windows and the diagnostic sensor.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `balance_interval_days` | 7 | Days between completed balances |
-| `balance_hold_minutes` | 60 | Minutes SOC must stay at or above the threshold |
-| `balance_soc_threshold` | 99 % | SOC that counts as full |
+| `balance_hold_minutes` | 60 | Minutes the pack must be proven at the top |
+| `balance_soc_threshold` | 99 % | SOC the plan treats as full; also what counts as full where no pack voltage is known |
 | `balance_value` | 5.0 | Value of balancing on the due day |
+| `balance_top_voltage` | 0 V | Pack voltage that counts as top of charge; 0 = the estimator's `full_min_voltage`, else `voltage_grid_charge_ceiling` × 10 of the Deye controller (552 V) |
 
-A balance **completes** after SOC stays at or above the threshold for the whole
-hold. A reading below the threshold restarts the hold. Only observed time
-counts: an unavailable or stale SOC gives no credit, and two full readings more
-than `soc_max_age_seconds` apart restart the hold from the later one (a hold
-whose last full reading is older than that is neither holding nor complete).
-Completion is evaluated lazily — while full readings keep arriving, the hold
+#### Balance completion
+
+A balance **completes** after the pack is proven at the top for the whole hold. What
+proves it depends on what the installation can read (`completion_evidence` attribute):
+
+| `completion_evidence` | When | A minute counts while |
+| --- | --- | --- |
+| `voltage` | a pack voltage is known: the estimator's `voltage` binding, else the battery voltage sensor of the Deye controller's device | a `balance_hold` row of the plan is in force, the voltage is at or above the top voltage and the battery does not discharge (current above 0.5 A, or power above 100 W, is discharging); with the counter SOC estimator, also its own proof of a full pack |
+| `soc` | no pack voltage is known (a BMS SOC entity without estimator bindings or Deye controller) | the SOC is at or above `balance_soc_threshold` |
+
+The battery direction comes from the estimator's `current` (else `power`, or the `battery_power`
+measurement) binding, else from the controller device's `battery_current` (else `battery_power`)
+sensor; without any, nothing counts, so no weekly or nightly balance can complete although
+`completion_evidence` reads `voltage`: bind a current or power source, or enable one of those
+device sensors. Voltage and current are read every minute and at every
+recalculation. A SOC of 100 % alone never completes a balance while a voltage is known: a counter that
+re-anchors to full, with the pack idle or sagging below the top, proves nothing. For the same reason
+the first start does not replay SOC history there: the balance is due until it is proven. Lower
+`balance_top_voltage` if your pack rests below the default after the BMS ends the charge.
+
+A reading that disproves the top restarts the hold. Only observed time counts: an unavailable or
+stale reading gives no credit, and two full readings more than `soc_max_age_seconds` apart restart the
+hold from the later one (a hold whose last full reading is older than that is neither holding nor
+complete). Completion is evaluated lazily — while full readings keep arriving, the hold
 completes on the next check without needing a state change. Phases: `ok` →
 `eligible` (the earlier of 2 days or half the interval before due) → `due`;
 `holding` overlays whichever phase is active while a hold is running. A hold that
@@ -1737,6 +1765,53 @@ reports `ok`, `eligible`, `scheduled`, `holding` or `overdue`, with
 `last_completed`, `next_due`, `days_overdue`, `planned_start`, `planned_end`,
 `planned_mode`, `pv_series`, `hold_progress_minutes`, `hold_required_minutes`,
 `threshold_percent`.
+
+#### Night balancing
+
+The switch **Night balancing** (`switch.<name>_night_balancing`, default off) balances the pack
+**every night** in a local-time window, by default 22:00–06:00. It survives restarts and reloads.
+**Battery** settings hold the same switch and the window:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `night_balancing` | off | The switch |
+| `night_balance_start` | 22:00:00 | Window start, local time |
+| `night_balance_end` | 06:00:00 | Window end; at or before the start means the next day |
+
+```mermaid
+flowchart LR
+    A[Switch on] --> B[Plan: every window interval is<br/>CHARGE_GRID + balance_hold + night_balance]
+    B --> C[Charge from the grid, full one hold<br/>before the window ends]
+    C --> D[BMS ends the charge,<br/>no discharge until the window ends]
+    D --> E{Top proven for<br/>balance_hold_minutes?}
+    E -- yes --> F[Balance completed:<br/>weekly tracker updated]
+    E -- no --> G[Not completed:<br/>next night tries again]
+```
+
+While the switch is on:
+
+- Every interval whose middle lies in a window is forced to a balance charge. The window follows local
+  wall time, so a daylight-saving night has one hour less or more. Every night in the planning horizon
+  is forced.
+- The battery does not discharge in the window; the house runs from the grid. An operating mode still
+  inside its minimum duration ends where the window opens (an export under way when the switch goes on,
+  for example).
+- Grid charging is open there whatever `allow_grid_charge`, the grid-charge price ceiling and the daily
+  cycle limit say. The forced charge and its price are part of the plan's cost.
+- The plan has the pack full `balance_hold_minutes` before the window ends (plus the estimator's full
+  hold with the counter SOC estimator), choosing the cheap intervals before that. A window that cannot
+  fill the pack charges as much as it can. A window that reaches past the horizon is asked for nothing
+  yet.
+- The plan after the window starts from a full pack. From the first window on, the energy may exceed a
+  `soc_ceiling` below 100 %; after switching off with the pack above the ceiling, that stays allowed for
+  36 hours while it drains.
+- No weekly balance window is searched for. A completed night is the same completion the weekly tracker
+  uses.
+
+Switching off, or the end of the window, returns to the normal plan. The new plan can take minutes to
+solve; until it arrives the native Deye controller treats the night rows still in the retained plan as
+`HOLD`, at once. The deprecated blueprint engine follows the retained rows until the new plan. A grid
+outage keeps priority: `BACKUP` overrides a night row.
 
 #### Pessimistic PV for the balance window
 
@@ -1778,7 +1853,7 @@ without the source.
 
 The `pv_series` attribute of the Battery balance sensor and the `balance_pv_series` attribute of the plan
 sensor say which series decided the candidate windows: `pessimistic` when the source is configured and
-usable, `median` otherwise (also without the source); `null` when `lfp_balance` is off or there is no
+usable, `median` otherwise (also without the source); `null` when `lfp_balance` is off, night balancing is on or there is no
 battery. The source is optional input and never invalidates the plan. If it is unavailable, stale,
 malformed, negative or does not cover the horizon, the windows fall back to the median series and the plan carries the
 `balance_pessimistic_pv_unavailable` warning. A source going stale raises no state change, so the fallback
@@ -2432,7 +2507,11 @@ larger loads come from the grid; 0 A would send the whole house load to the grid
 interval whose planned `discharge_kwh` is below the 0.05 kWh tolerance (export planned from PV) is reached
 at once. In an LFP balance row
 (`balance_hold: true`) the charge current stays on at 100 %, `CHARGE_GRID` targets 100 % and the grid
-current is at least `balance_grid_current`. In `Voltage` mode the inverter ends charging on pack voltage, and a
+current is at least `balance_grid_current`. In `Voltage` mode a balance `CHARGE_GRID` row writes 56.0 V,
+the top of the approved TOU voltage range (the 58.4 V curve point lies outside it), so the
+`voltage_grid_charge_ceiling` does not stop it and the BMS ends the charge; nothing latches "reached".
+The TOU target keeps the battery from discharging on-grid. A [night row](#night-balancing) is such a
+row while the switch is on, and runs as `HOLD` once it is off. In `Voltage` mode the inverter ends charging on pack voltage, and a
 counter-based SOC source can read 100 % before the pack is full. So at SOC ≥ 100 % in `HOLD`, `CHARGE_PV` and
 `SELF_CONSUME` the controller keeps the normal charge current cap (with the same hysteresis, so there are no 0 A
 rewrites around the ceiling) instead of the buffer current. The grid current is 0 A,
@@ -2662,7 +2741,7 @@ takes the values above.
 | `relinquish_current` | 18 A | charge/discharge current of the base profile |
 | `commissioned_battery_modes` | Capacity | battery modes allowed for physical control |
 | `discharge_energy_entity` | none | cumulative battery discharge energy (kWh); in Voltage mode ends `DISCHARGE_GRID` intervals on planned energy |
-| `voltage_grid_charge_ceiling` | 55.2 V | TOU voltage for `CHARGE_GRID` in Voltage mode (49.5–56.0 V); the planned grid current carries the energy |
+| `voltage_grid_charge_ceiling` | 55.2 V | TOU voltage for `CHARGE_GRID` in Voltage mode (49.5–56.0 V); the planned grid current carries the energy. A balance row writes 56.0 V instead |
 | `old_writers` | none | automations that must be off before any write |
 
 Capacity and the charge and discharge efficiencies are no longer inputs: the blueprint uses the values

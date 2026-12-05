@@ -1169,8 +1169,9 @@ skok w górę i przechodzi przez to samo przesunięcie odniesienia co rekalibrac
   przełączenie falownika na Capacity wstawia go na profil bazowy (<code>mode_not_commissioned</code>) zamiast
   zapisywać progi SOC. Tryb Voltage nie jest dotknięty (jego progi to napięcia). Wycofywany silnik
   blueprintu zachowuje własne wejście <code>soc_entity</code> i nie jest zmieniany.</li>
-<li><em>Balansowanie LFP.</em> Balans uznaje pakiet za pełny tylko na podstawie fizycznego dowodu, a nie przy
-  SOC ≥ progu: kotwicy <code>full</code> lub <code>full_balance</code> albo trwającego kandydata na pełny (takiego, który
+<li><em>Balansowanie LFP.</em> Balans zalicza minutę tylko na podstawie <a href="#zakończenie-balansu">dowodu pełnej baterii</a>
+  (napięcie pakietu, brak rozładowania, obowiązujący wiersz balansu) <strong>oraz</strong> własnego dowodu estymatora,
+  że pakiet jest pełny: kotwicy <code>full</code> lub <code>full_balance</code> albo trwającego kandydata na pełny (takiego, który
   przetrzymał pełne wytrzymanie, także gdy przez pierwsze 14 dni kandydaci są tylko zapisywani i nie ma kotwicy). Odczyt,
   który arytmetyka dociągnęła do progu, nigdy nie zalicza balansu. Wiersz balansu, którego program Grid
   osiąga swoje napięcie i wchodzi w ogon ładowania, jest takim dowodem, więc ukończony balans jest
@@ -1475,6 +1476,12 @@ witryny), bez restartu jego kolejki wysyłki. <strong>Rekonfiguracja</strong> za
 <td>jedna z sześciu strategii</td>
 </tr>
 <tr>
+<td><code>switch.&lt;name&gt;_night_balancing</code></td>
+<td>Night balancing</td>
+<td>Nocne balansowanie</td>
+<td><code>on</code> / <code>off</code>, domyślnie <code>off</code>; <a href="#nocne-balansowanie">balansuje baterię co noc</a>; niedostępny bez baterii</td>
+</tr>
+<tr>
 <td><code>sensor.&lt;name&gt;_deye_controller</code></td>
 <td>Deye controller</td>
 <td>Sterownik Deye</td>
@@ -1514,8 +1521,12 @@ można wyłączyć opcją <strong>Prezentacja → Włącz encje kosztów</strong
 <strong>Włącz encje okresów</strong>, a głębokość elastycznego zużycia — <strong>Prognoza kosztu zużycia → Włącz
 głębokość elastycznego zużycia</strong>. Balansowanie baterii jest domyślnie wyłączone i włącza się je
 ustawieniem <strong>LFP balance</strong>; jego atrybuty to <code>last_completed</code>, <code>next_due</code>, <code>days_overdue</code>,
-<code>planned_start</code>, <code>planned_end</code>, <code>planned_mode</code>, <code>pv_series</code>, <code>hold_progress_minutes</code>, <code>hold_required_minutes</code>
-i <code>threshold_percent</code>.</p>
+<code>planned_start</code>, <code>planned_end</code>, <code>planned_mode</code>, <code>pv_series</code>, <code>hold_progress_minutes</code>, <code>hold_required_minutes</code>,
+<code>threshold_percent</code>, <code>completion_evidence</code>, <code>night_balancing</code>, <code>night_window_start</code>, <code>night_window_end</code>,
+<code>night_window_active</code> i <code>night_completed</code>. Przełącznik <strong>Nocne balansowanie</strong> ma atrybuty
+<code>night_balance_start</code>, <code>night_balance_end</code>, <code>night_window_start</code>, <code>night_window_end</code>,
+<code>night_window_active</code>, <code>night_completed</code>, <code>last_completed</code> i <code>completion_evidence</code>, więc te same fakty
+są dostępne także przy wyłączonym balansowaniu LFP.</p>
 <h3 id="reguła-dostępności">Reguła dostępności</h3>
 <figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-2f6bcf12dd4c-dark.svg"><img src="assets/diagrams/diagram-2f6bcf12dd4c.svg" alt="Diagram 4" loading="lazy"></picture></figure>
 <h2 id="stan-optymalizatora--cykl-obliczeń">Stan optymalizatora — cykl obliczeń</h2>
@@ -1812,7 +1823,8 @@ przepływów wg pierwszeństwa: CURTAIL → CHARGE_GRID → CHARGE_PV → DISCHA
 HOLD.</p>
 <p>Zaplanowane <a href="#balansowanie-lfp">trzymanie balansu LFP</a> nie dodaje osobnego trybu: jego wiersze
 korzystają z <code>CHARGE_PV</code> lub <code>CHARGE_GRID</code> i mają <code>balance_hold: true</code> w atrybucie <code>intervals</code>
-planu.</p>
+planu. Wiersze okna <a href="#nocne-balansowanie">nocnego balansowania</a> to <code>CHARGE_GRID</code> z <code>balance_hold: true</code>
+i <code>night_balance: true</code>.</p>
 <h3 id="przejścia-i-minimalny-czas-trwania">Przejścia i minimalny czas trwania</h3>
 <figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-deee00837d67-dark.svg"><img src="assets/diagrams/diagram-deee00837d67.svg" alt="Diagram 8" loading="lazy"></picture></figure>
 <p>Diagram jest uproszczony — HOLD pokazano jako węzeł centralny: po minimalnym czasie każdy tryb może
@@ -2622,7 +2634,7 @@ Wymaga źródła PV (inaczej <code>autonomy_floor_requires_pv</code>).</p>
 <p>Pakiety LFP potrzebują okresowego pełnego naładowania i krótkiego przetrzymania na górze, aby BMS
 mógł zbalansować cele i ponownie wyzerować odczyt SOC. Przy włączonej opcji <strong>Okresowe
 balansowanie LFP</strong> (<code>lfp_balance</code>) Energy Compass śledzi ostatnio zakończony balans i planuje
-następny. Sam licznik dalej obserwuje SOC i przesuwa swój stan nawet przy wyłączonym
+następny. Sam licznik dalej obserwuje i przesuwa swój stan nawet przy wyłączonym
 <code>lfp_balance</code> — ustawienie włącza tylko publikowanie okien balansu i encji diagnostycznej.</p>
 <section class="table-scroll"><table>
 <thead>
@@ -2641,23 +2653,61 @@ następny. Sam licznik dalej obserwuje SOC i przesuwa swój stan nawet przy wył
 <tr>
 <td><code>balance_hold_minutes</code></td>
 <td>60</td>
-<td>Minuty, które SOC musi utrzymać na/ponad progiem</td>
+<td>Minuty, przez które pełna bateria musi być udowodniona</td>
 </tr>
 <tr>
 <td><code>balance_soc_threshold</code></td>
 <td>99 %</td>
-<td>SOC uznawany za pełny</td>
+<td>SOC, który plan uznaje za pełny; liczy się też jako pełny, gdy napięcie pakietu nie jest znane</td>
 </tr>
 <tr>
 <td><code>balance_value</code></td>
 <td>5,0</td>
 <td>Wartość zbalansowania w dniu terminu</td>
 </tr>
+<tr>
+<td><code>balance_top_voltage</code></td>
+<td>0 V</td>
+<td>Napięcie pakietu uznawane za pełne; 0 = <code>full_min_voltage</code> estymatora, a bez niego <code>voltage_grid_charge_ceiling</code> × 10 sterownika Deye (552 V)</td>
+</tr>
 </tbody>
 </table></section>
-<p>Balans <strong>kończy się</strong>, gdy SOC utrzymuje się na/ponad progiem przez cały czas trzymania. Odczyt
-poniżej progu resetuje trzymanie. Liczy się tylko zaobserwowany czas: niedostępny lub nieaktualny
-SOC nie daje zaliczenia, a dwa pełne odczyty odległe o więcej niż <code>soc_max_age_seconds</code> zaczynają
+<h4 id="zakończenie-balansu">Zakończenie balansu</h4>
+<p>Balans <strong>kończy się</strong>, gdy pełna bateria jest udowodniona przez cały czas trzymania.
+Co to udowadnia, zależy od tego, co instalacja potrafi odczytać (atrybut <code>completion_evidence</code>):</p>
+<section class="table-scroll"><table>
+<thead>
+<tr>
+<th><code>completion_evidence</code></th>
+<th>Kiedy</th>
+<th>Minuta liczy się, gdy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>voltage</code></td>
+<td>znane jest napięcie pakietu: powiązanie <code>voltage</code> estymatora, a bez niego sensor napięcia baterii urządzenia sterownika Deye</td>
+<td>obowiązuje wiersz planu z <code>balance_hold</code>, napięcie jest na/ponad napięciem pełnej baterii i bateria się nie rozładowuje (prąd powyżej 0,5 A lub moc powyżej 100 W to rozładowanie); przy estymatorze SOC z liczników także jego własny dowód pełnego pakietu</td>
+</tr>
+<tr>
+<td><code>soc</code></td>
+<td>napięcie pakietu nie jest znane (encja SOC z BMS bez powiązań estymatora i bez sterownika Deye)</td>
+<td>SOC jest na/ponad <code>balance_soc_threshold</code></td>
+</tr>
+</tbody>
+</table></section>
+<p>Kierunek baterii pochodzi z powiązania <code>current</code> estymatora (a bez niego <code>power</code> lub pomiaru
+<code>battery_power</code>), a bez nich z sensora <code>battery_current</code> (lub <code>battery_power</code>) urządzenia sterownika;
+bez żadnego nic się nie liczy, więc żaden balans, tygodniowy ani nocny, się nie zakończy, choć
+<code>completion_evidence</code> pokazuje <code>voltage</code>: podepnij źródło prądu lub mocy albo włącz jeden z tych
+sensorów urządzenia. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC
+100 % nigdy nie kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną, przy
+bezczynnej albo opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze
+uruchomienie nie odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.
+Obniż <code>balance_top_voltage</code>, jeśli Twój pakiet po zakończeniu ładowania przez BMS spoczywa poniżej
+wartości domyślnej.</p>
+<p>Odczyt zaprzeczający pełnej baterii resetuje trzymanie. Liczy się tylko zaobserwowany czas: niedostępny
+lub nieaktualny odczyt nie daje zaliczenia, a dwa pełne odczyty odległe o więcej niż <code>soc_max_age_seconds</code> zaczynają
 trzymanie od nowa od późniejszego z nich (trzymanie, którego ostatni pełny odczyt jest starszy,
 nie trwa ani się nie kończy). Zakończenie jest oceniane leniwie — dopóki napływają pełne odczyty,
 trzymanie kończy się przy najbliższym sprawdzeniu, bez potrzeby zmiany stanu. Fazy: <code>ok</code> →
@@ -2685,6 +2735,59 @@ utrzymują wybrane okno bez zmian, aby dodatkowe obciążenie wyceniało zużyci
 <code>eligible</code>, <code>scheduled</code>, <code>holding</code> lub <code>overdue</code>, z atrybutami <code>last_completed</code>, <code>next_due</code>,
 <code>days_overdue</code>, <code>planned_start</code>, <code>planned_end</code>, <code>planned_mode</code>, <code>pv_series</code>, <code>hold_progress_minutes</code>,
 <code>hold_required_minutes</code>, <code>threshold_percent</code>.</p>
+<h4 id="nocne-balansowanie">Nocne balansowanie</h4>
+<p>Przełącznik <strong>Nocne balansowanie</strong> (<code>switch.&lt;name&gt;_night_balancing</code>, domyślnie wyłączony) balansuje
+baterię <strong>co noc</strong> w oknie czasu lokalnego, domyślnie 22:00–06:00. Przetrwa restarty i przeładowania.
+Ustawienia <strong>Bateria</strong> zawierają ten sam przełącznik i okno:</p>
+<section class="table-scroll"><table>
+<thead>
+<tr>
+<th>Ustawienie</th>
+<th>Domyślnie</th>
+<th>Znaczenie</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>night_balancing</code></td>
+<td>wył.</td>
+<td>Przełącznik</td>
+</tr>
+<tr>
+<td><code>night_balance_start</code></td>
+<td>22:00:00</td>
+<td>Początek okna, czas lokalny</td>
+</tr>
+<tr>
+<td><code>night_balance_end</code></td>
+<td>06:00:00</td>
+<td>Koniec okna; nie późniejszy niż początek oznacza następny dzień</td>
+</tr>
+</tbody>
+</table></section>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-c3ab64772453-dark.svg"><img src="assets/diagrams/diagram-c3ab64772453.svg" alt="Diagram 11" loading="lazy"></picture></figure>
+<p>Przy włączonym przełączniku:</p>
+<ul>
+<li>Każdy przedział, którego środek leży w oknie, jest wymuszonym ładowaniem balansującym. Okno trzyma się
+  lokalnego zegara, więc noc zmiany czasu ma godzinę mniej lub więcej. Wymuszona jest każda noc w
+  horyzoncie planu.</li>
+<li>Bateria nie rozładowuje się w oknie; dom pracuje z sieci. Tryb pracy, któremu trwa jeszcze minimalny
+  czas, kończy się z otwarciem okna (na przykład eksport w toku przy włączaniu przełącznika).</li>
+<li>Ładowanie z sieci jest tam otwarte niezależnie od <code>allow_grid_charge</code>, sufitu ceny ładowania z sieci
+  i dziennego limitu cykli. Wymuszone ładowanie i jego cena są częścią kosztu planu.</li>
+<li>Plan ma pełną baterię na <code>balance_hold_minutes</code> przed końcem okna (przy estymatorze z liczników także
+  na jego pełne wytrzymanie wcześniej) i wybiera wcześniej tanie przedziały. Okno, w którym nie da się
+  naładować do pełna, ładuje, ile się da. Od okna sięgającego poza horyzont jeszcze niczego się nie wymaga.</li>
+<li>Plan po oknie startuje od pełnej baterii. Od pierwszego okna energia może przekroczyć <code>soc_ceiling</code>
+  poniżej 100 %; po wyłączeniu przy baterii ponad sufitem jest to dozwolone jeszcze 36 godzin, gdy
+  bateria się rozładowuje.</li>
+<li>Tygodniowe okno balansu nie jest szukane. Zakończona noc to to samo zakończenie, z którego korzysta
+  licznik tygodniowy.</li>
+</ul>
+<p>Wyłączenie albo koniec okna wraca do zwykłego planu. Nowy plan może liczyć się kilka minut; do tego czasu
+natywny sterownik Deye od razu traktuje nocne wiersze z zachowanego planu jak <code>HOLD</code>. Przestarzały silnik
+blueprint wykonuje zachowane wiersze aż do nowego planu. Awaria sieci ma pierwszeństwo: <code>BACKUP</code>
+zastępuje nocny wiersz.</p>
 <h4 id="pesymistyczne-pv-dla-okna-balansu">Pesymistyczne PV dla okna balansu</h4>
 <p>Okno balansu jest wybierane na medianie prognozy PV, więc dzień z niskim PV może zostawić baterię poniżej
 progu i balans znów przepada. <strong>Źródła danych → Dodaj źródło → PV pesymistyczna (opcjonalna)</strong> wiąże
@@ -2721,7 +2824,7 @@ naładowaniu z sieci przed oknem, jest proponowany tylko jako <strong>CHARGE_GRI
 bez tego źródła okno istniało.</p>
 <p>Atrybut <code>pv_series</code> sensora Balansowanie baterii oraz atrybut <code>balance_pv_series</code> sensora planu podają,
 która seria zdecydowała o oknach kandydujących: <code>pessimistic</code>, gdy źródło jest skonfigurowane i
-użyteczne, w przeciwnym razie <code>median</code> (także bez źródła); <code>null</code>, gdy <code>lfp_balance</code> jest wyłączone lub
+użyteczne, w przeciwnym razie <code>median</code> (także bez źródła); <code>null</code>, gdy <code>lfp_balance</code> jest wyłączone, włączone jest nocne balansowanie lub
 nie ma baterii. Źródło jest wejściem opcjonalnym i nigdy nie unieważnia planu. Gdy jest niedostępne,
 nieaktualne, błędne, ujemne lub nie pokrywa horyzontu, okna wracają do serii mediany, a plan niesie
 ostrzeżenie <code>balance_pessimistic_pv_unavailable</code>. Zestarzenie się źródła nie wywołuje zmiany stanu, więc
@@ -2838,7 +2941,7 @@ powrót do mediany następuje przy najbliższym okresowym przeliczeniu (<code>re
 </tbody>
 </table></section>
 <h3 id="zwolnienie-przy-zmianie-strategii">Zwolnienie przy zmianie strategii</h3>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-5f066db1a147-dark.svg"><img src="assets/diagrams/diagram-5f066db1a147.svg" alt="Diagram 11" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-5f066db1a147-dark.svg"><img src="assets/diagrams/diagram-5f066db1a147.svg" alt="Diagram 12" loading="lazy"></picture></figure>
 <p>Zmiana strategii to <strong>reset</strong>: przeniesione zobowiązanie trybu jest zwalniane, aby nowa strategia
 nie utknęła w minimalnym czasie starego trybu. Trwający epizod eksportu jest zachowany, żeby jego
 próg nie został naliczony dwa razy.</p>
@@ -2847,7 +2950,7 @@ próg nie został naliczony dwa razy.</p>
 wybiera jedną strategię na dobę. Działa o <strong>14:05</strong> (po publikacji cen RCE na następny dzień i
 Solcast), ponawia co godzinę do <strong>20:00</strong>, jeśli brak cen na jutro, a przy starcie Home Assistant
 dokańcza przerwany zapis.</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-af06a9a9d333-dark.svg"><img src="assets/diagrams/diagram-af06a9a9d333.svg" alt="Diagram 12" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-af06a9a9d333-dark.svg"><img src="assets/diagrams/diagram-af06a9a9d333.svg" alt="Diagram 13" loading="lazy"></picture></figure>
 <section class="table-scroll"><table>
 <thead>
 <tr>
@@ -2958,7 +3061,7 @@ nie odpowiada przez 30 sekund, nie wstrzymuje pozostałych. Usunięcie celów na
 powiadomienia.</p>
 <h3 id="jak-zapada-decyzja-o-powiadomieniu">Jak zapada decyzja o powiadomieniu</h3>
 <p>Integracja ogląda opublikowany plan przy każdej jego aktualizacji i raz na minutę.</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-369d0ef66ec0-dark.svg"><img src="assets/diagrams/diagram-369d0ef66ec0.svg" alt="Diagram 13" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-369d0ef66ec0-dark.svg"><img src="assets/diagrams/diagram-369d0ef66ec0.svg" alt="Diagram 14" loading="lazy"></picture></figure>
 <ul>
 <li>Gdy kwalifikują się i <code>LIMIT</code>, i okno korzystne, wygrywa <code>LIMIT</code>.</li>
 <li>Okno nakładające się na zapamiętane to to samo okno: przeliczenia i zmiany BOOST/CHEAP je
@@ -3158,7 +3261,7 @@ jest wycofywany i zostanie usunięty w późniejszym wydaniu. Działa, dopóki n
 integracja; gdy wysyła integracja, milknie, bo wysyła tylko wtedy, gdy
 <code>notification_preferences.notify_enabled</code> w planie jest <code>true</code>. Konfiguracja:
 <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/installation.md#blueprint-deprecated">przewodnik instalacji</a> (EN).</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-d7f8dd1c26f0-dark.svg"><img src="assets/diagrams/diagram-d7f8dd1c26f0.svg" alt="Diagram 14" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-d7f8dd1c26f0-dark.svg"><img src="assets/diagrams/diagram-d7f8dd1c26f0.svg" alt="Diagram 15" loading="lazy"></picture></figure>
 <p>Akcja dostaje <code>notification_title</code>, <code>notification_message</code> i <code>event_kind</code>.</p>
 <section class="table-scroll"><table>
 <thead>
@@ -3527,7 +3630,7 @@ działa przy każdym odświeżeniu Energy Compass. Wpis w dzienniku zdarzeń pod
 </tbody>
 </table></section>
 <h3 id="tryby">Tryby</h3>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-f94a4325859e-dark.svg"><img src="assets/diagrams/diagram-f94a4325859e.svg" alt="Diagram 15" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-f94a4325859e-dark.svg"><img src="assets/diagrams/diagram-f94a4325859e.svg" alt="Diagram 16" loading="lazy"></picture></figure>
 <p><strong>Auto</strong> zapisuje; <strong>Simulation</strong> oblicza wszystkie cele i zapisuje je w <code>runtime</code>, nie dotykając
 falownika; <strong>Off</strong> zwalnia sterowanie. Przejście z Auto do Off raz przywraca profil bazowy, potwierdza
 go i zostawia późniejsze ręczne nastawy. Wyłączenie samej <em>automatyzacji</em> pomija to przywrócenie.
@@ -3665,7 +3768,11 @@ powyżej limitu), więc bateria pokrywa bazowe zużycie domu bez sprzedaży, a w
 sieci; 0 A oddałoby całe zużycie domu sieci przy pełnej baterii. Przedział z planowanym <code>discharge_kwh</code>
 poniżej tolerancji 0,05 kWh (eksport planowany z PV) jest osiągnięty od razu. W wierszu balansowania LFP (<code>balance_hold: true</code>) prąd
 ładowania zostaje przy 100 %, <code>CHARGE_GRID</code> celuje w 100 %, a prąd z sieci wynosi co najmniej
-<code>balance_grid_current</code>. W trybie <code>Voltage</code> falownik kończy ładowanie na napięciu pakietu, a źródło SOC oparte na
+<code>balance_grid_current</code>. W trybie <code>Voltage</code> wiersz balansu <code>CHARGE_GRID</code> zapisuje 56,0 V, górę
+zatwierdzonego zakresu napięć TOU (punkt krzywej 58,4 V leży poza nim), więc
+<code>voltage_grid_charge_ceiling</code> go nie zatrzymuje i ładowanie kończy BMS; nic nie zatrzaskuje „osiągnięty”.
+Cel TOU nie pozwala baterii rozładowywać się przy sieci. <a href="#nocne-balansowanie">Nocny wiersz</a> jest takim
+wierszem, gdy przełącznik jest włączony, a po wyłączeniu działa jak <code>HOLD</code>. W trybie <code>Voltage</code> falownik kończy ładowanie na napięciu pakietu, a źródło SOC oparte na
 liczniku może pokazać 100 % przed pełnym naładowaniem. Dlatego przy SOC ≥ 100 % w <code>HOLD</code>, <code>CHARGE_PV</code> i
 <code>SELF_CONSUME</code> sterownik zostawia zwykły limit prądu ładowania (z tą samą histerezą, więc bez zapisów 0 A
 wokół granicy) zamiast prądu bufora. Prąd sieciowy wynosi 0 A, więc jedynym
@@ -4141,7 +4248,7 @@ powyższej tabeli.</p>
 <tr>
 <td><code>voltage_grid_charge_ceiling</code></td>
 <td>55,2 V</td>
-<td>napięcie TOU dla <code>CHARGE_GRID</code> w trybie Voltage (49,5–56,0 V); energię niesie planowany prąd z sieci</td>
+<td>napięcie TOU dla <code>CHARGE_GRID</code> w trybie Voltage (49,5–56,0 V); energię niesie planowany prąd z sieci. Wiersz balansu zapisuje 56,0 V</td>
 </tr>
 <tr>
 <td><code>old_writers</code></td>

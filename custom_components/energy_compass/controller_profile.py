@@ -141,7 +141,9 @@ class Snapshot:
     `blueprint_active` lists switched-on automations of the retired blueprint, whose
     writes would collide with ours. `full_candidate` is set while the SOC estimator
     holds a full-pack candidate: the decision then keeps the charge path open.
-    `grid_outage` is set while the grid watch reports an outage.
+    `grid_outage` is set while the grid watch reports an outage. `night_balancing_off`
+    is set while the night balancing switch is off: night rows of a plan that
+    outlived the switch are then held, not charged.
     """
 
     now: datetime
@@ -154,6 +156,7 @@ class Snapshot:
     blueprint_active: tuple[str, ...] = ()
     full_candidate: bool = False
     grid_outage: bool = False
+    night_balancing_off: bool = False
 
     def state(self, entity: str) -> str:
         fact = self.states.get(entity)
@@ -335,6 +338,16 @@ def decide(
             < _round(_timestamp(candidate.get("end"), 0), 0, "floor")
         ):
             row = candidate
+    if row.get("night_balance") is True and snapshot.night_balancing_off:
+        # The switch went off and the plan without the night rows is still being
+        # solved: hold the pack as it is until it arrives.
+        row = {
+            **row,
+            "state": "HOLD",
+            "balance_hold": False,
+            "charge_kwh": 0.0,
+            "discharge_kwh": 0.0,
+        }
     retained = c.get("retained") is True
 
     reason_args: dict[str, Any] = {}
@@ -494,6 +507,10 @@ def decide(
             if balance:
                 grid = max(limits.balance_grid_current, grid)
                 direction = "Grid"
+                if operation == "Voltage":
+                    # The BMS ends a balance charge: the program voltage is the top
+                    # of the approved range (the 58.4 V curve point lies outside it).
+                    target_voltage = APPROVED_TOU_VOLTAGE_RANGE[1]
             if not balance and operation == "Voltage":
                 target_voltage = _float(limits.voltage_grid_charge_ceiling)
                 if v >= target_voltage * 10:

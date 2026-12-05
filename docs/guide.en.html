@@ -1153,8 +1153,9 @@ reports confirm it).</p>
   (<code>mode_not_commissioned</code>) instead of writing SOC thresholds. Voltage mode is unaffected (its
   thresholds are voltages). The deprecated blueprint engine keeps its own <code>soc_entity</code> input and is
   not changed.</li>
-<li><em>LFP balance.</em> A balance counts a pack as full only on physical evidence, not at SOC ≥ the
-  threshold: a <code>full</code> or <code>full_balance</code> anchor, or a standing full candidate (one that has held the full hold,
+<li><em>LFP balance.</em> A balance counts a minute only on <a href="#balance-completion">top-of-charge evidence</a> (pack
+  voltage, no discharge, a balance row in force) <strong>and</strong> the estimator's own proof of a full pack: a
+  <code>full</code> or <code>full_balance</code> anchor, or a standing full candidate (one that has held the full hold,
   also while the first 14 days only log candidates and apply no anchor). A reading the arithmetic
   pushed to the threshold never credits a balance. A balance row whose Grid program reaches its voltage
   and tapers is such evidence, so a completed balance is recorded and not planned again every day.
@@ -1459,6 +1460,12 @@ reloads.</p>
 <td>one of six strategies</td>
 </tr>
 <tr>
+<td><code>switch.&lt;name&gt;_night_balancing</code></td>
+<td>Night balancing</td>
+<td>Nocne balansowanie</td>
+<td><code>on</code> / <code>off</code>, default <code>off</code>; <a href="#night-balancing">balances the pack every night</a>; unavailable without a battery</td>
+</tr>
+<tr>
 <td><code>sensor.&lt;name&gt;_deye_controller</code></td>
 <td>Deye controller</td>
 <td>Sterownik Deye</td>
@@ -1498,7 +1505,12 @@ can be disabled with <strong>Presentation → Expose costs</strong>, window time
 <strong>Expose windows</strong>, and flexible depth with <strong>Consumption outlook → Enable flexible energy depth</strong>.
 Battery balance is disabled by default and enabled with the <strong>LFP balance</strong> setting; its
 attributes carry <code>last_completed</code>, <code>next_due</code>, <code>days_overdue</code>, <code>planned_start</code>, <code>planned_end</code>,
-<code>planned_mode</code>, <code>pv_series</code>, <code>hold_progress_minutes</code>, <code>hold_required_minutes</code> and <code>threshold_percent</code>.</p>
+<code>planned_mode</code>, <code>pv_series</code>, <code>hold_progress_minutes</code>, <code>hold_required_minutes</code>, <code>threshold_percent</code>,
+<code>completion_evidence</code>, <code>night_balancing</code>, <code>night_window_start</code>, <code>night_window_end</code>,
+<code>night_window_active</code> and <code>night_completed</code>. The <strong>Night balancing</strong> switch carries
+<code>night_balance_start</code>, <code>night_balance_end</code>, <code>night_window_start</code>, <code>night_window_end</code>,
+<code>night_window_active</code>, <code>night_completed</code>, <code>last_completed</code> and <code>completion_evidence</code>, so the same
+facts are there while LFP balance is off.</p>
 <h3 id="availability-rule">Availability rule</h3>
 <figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-8f0236fbff5e-dark.svg"><img src="assets/diagrams/diagram-8f0236fbff5e.svg" alt="Diagram 4" loading="lazy"></picture></figure>
 <h2 id="optimizer-status--calculation-lifecycle">Optimizer status — calculation lifecycle</h2>
@@ -1792,7 +1804,9 @@ hours: <code>activity = minimum_mode_power_kw × h</code> (default 0.1 kW) and
 <p>When mode duration is disabled (<code>minimum_mode_minutes = 0</code>), the display state is derived from flows
 by precedence: CURTAIL → CHARGE_GRID → CHARGE_PV → DISCHARGE_GRID → SELF_CONSUME → HOLD.</p>
 <p>A planned <a href="#lfp-balance-charge">LFP balance hold</a> does not add a mode: its rows reuse <code>CHARGE_PV</code> or
-<code>CHARGE_GRID</code> and carry <code>balance_hold: true</code> in the plan's <code>intervals</code> attribute.</p>
+<code>CHARGE_GRID</code> and carry <code>balance_hold: true</code> in the plan's <code>intervals</code> attribute. The rows of a
+<a href="#night-balancing">night balancing</a> window are <code>CHARGE_GRID</code> with <code>balance_hold: true</code> and
+<code>night_balance: true</code>.</p>
 <h3 id="transitions-and-minimum-duration">Transitions and minimum duration</h3>
 <figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-1eb21ee7ff64-dark.svg"><img src="assets/diagrams/diagram-1eb21ee7ff64.svg" alt="Diagram 8" loading="lazy"></picture></figure>
 <p>The diagram is simplified with HOLD as a hub: after its minimum duration any mode may be followed
@@ -2577,7 +2591,7 @@ source (<code>autonomy_floor_requires_pv</code> otherwise).</p>
 <p>LFP packs need a periodic full charge and a short hold at the top so the BMS can
 balance cells and re-anchor its SOC. With <strong>Periodic LFP balance charge</strong>
 (<code>lfp_balance</code>) on, Energy Compass tracks the last completed balance and plans
-the next one. The tracker itself keeps observing SOC and advancing its state even
+the next one. The tracker itself keeps observing and advancing its state even
 while <code>lfp_balance</code> is off; turning the setting on only starts publishing balance
 windows and the diagnostic sensor.</p>
 <section class="table-scroll"><table>
@@ -2597,26 +2611,62 @@ windows and the diagnostic sensor.</p>
 <tr>
 <td><code>balance_hold_minutes</code></td>
 <td>60</td>
-<td>Minutes SOC must stay at or above the threshold</td>
+<td>Minutes the pack must be proven at the top</td>
 </tr>
 <tr>
 <td><code>balance_soc_threshold</code></td>
 <td>99 %</td>
-<td>SOC that counts as full</td>
+<td>SOC the plan treats as full; also what counts as full where no pack voltage is known</td>
 </tr>
 <tr>
 <td><code>balance_value</code></td>
 <td>5.0</td>
 <td>Value of balancing on the due day</td>
 </tr>
+<tr>
+<td><code>balance_top_voltage</code></td>
+<td>0 V</td>
+<td>Pack voltage that counts as top of charge; 0 = the estimator's <code>full_min_voltage</code>, else <code>voltage_grid_charge_ceiling</code> × 10 of the Deye controller (552 V)</td>
+</tr>
 </tbody>
 </table></section>
-<p>A balance <strong>completes</strong> after SOC stays at or above the threshold for the whole
-hold. A reading below the threshold restarts the hold. Only observed time
-counts: an unavailable or stale SOC gives no credit, and two full readings more
-than <code>soc_max_age_seconds</code> apart restart the hold from the later one (a hold
-whose last full reading is older than that is neither holding nor complete).
-Completion is evaluated lazily — while full readings keep arriving, the hold
+<h4 id="balance-completion">Balance completion</h4>
+<p>A balance <strong>completes</strong> after the pack is proven at the top for the whole hold. What
+proves it depends on what the installation can read (<code>completion_evidence</code> attribute):</p>
+<section class="table-scroll"><table>
+<thead>
+<tr>
+<th><code>completion_evidence</code></th>
+<th>When</th>
+<th>A minute counts while</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>voltage</code></td>
+<td>a pack voltage is known: the estimator's <code>voltage</code> binding, else the battery voltage sensor of the Deye controller's device</td>
+<td>a <code>balance_hold</code> row of the plan is in force, the voltage is at or above the top voltage and the battery does not discharge (current above 0.5 A, or power above 100 W, is discharging); with the counter SOC estimator, also its own proof of a full pack</td>
+</tr>
+<tr>
+<td><code>soc</code></td>
+<td>no pack voltage is known (a BMS SOC entity without estimator bindings or Deye controller)</td>
+<td>the SOC is at or above <code>balance_soc_threshold</code></td>
+</tr>
+</tbody>
+</table></section>
+<p>The battery direction comes from the estimator's <code>current</code> (else <code>power</code>, or the <code>battery_power</code>
+measurement) binding, else from the controller device's <code>battery_current</code> (else <code>battery_power</code>)
+sensor; without any, nothing counts, so no weekly or nightly balance can complete although
+<code>completion_evidence</code> reads <code>voltage</code>: bind a current or power source, or enable one of those
+device sensors. Voltage and current are read every minute and at every
+recalculation. A SOC of 100 % alone never completes a balance while a voltage is known: a counter that
+re-anchors to full, with the pack idle or sagging below the top, proves nothing. For the same reason
+the first start does not replay SOC history there: the balance is due until it is proven. Lower
+<code>balance_top_voltage</code> if your pack rests below the default after the BMS ends the charge.</p>
+<p>A reading that disproves the top restarts the hold. Only observed time counts: an unavailable or
+stale reading gives no credit, and two full readings more than <code>soc_max_age_seconds</code> apart restart the
+hold from the later one (a hold whose last full reading is older than that is neither holding nor
+complete). Completion is evaluated lazily — while full readings keep arriving, the hold
 completes on the next check without needing a state change. Phases: <code>ok</code> →
 <code>eligible</code> (the earlier of 2 days or half the interval before due) → <code>due</code>;
 <code>holding</code> overlays whichever phase is active while a hold is running. A hold that
@@ -2646,6 +2696,61 @@ reports <code>ok</code>, <code>eligible</code>, <code>scheduled</code>, <code>ho
 <code>last_completed</code>, <code>next_due</code>, <code>days_overdue</code>, <code>planned_start</code>, <code>planned_end</code>,
 <code>planned_mode</code>, <code>pv_series</code>, <code>hold_progress_minutes</code>, <code>hold_required_minutes</code>,
 <code>threshold_percent</code>.</p>
+<h4 id="night-balancing">Night balancing</h4>
+<p>The switch <strong>Night balancing</strong> (<code>switch.&lt;name&gt;_night_balancing</code>, default off) balances the pack
+<strong>every night</strong> in a local-time window, by default 22:00–06:00. It survives restarts and reloads.
+<strong>Battery</strong> settings hold the same switch and the window:</p>
+<section class="table-scroll"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>night_balancing</code></td>
+<td>off</td>
+<td>The switch</td>
+</tr>
+<tr>
+<td><code>night_balance_start</code></td>
+<td>22:00:00</td>
+<td>Window start, local time</td>
+</tr>
+<tr>
+<td><code>night_balance_end</code></td>
+<td>06:00:00</td>
+<td>Window end; at or before the start means the next day</td>
+</tr>
+</tbody>
+</table></section>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-c475e3409031-dark.svg"><img src="assets/diagrams/diagram-c475e3409031.svg" alt="Diagram 11" loading="lazy"></picture></figure>
+<p>While the switch is on:</p>
+<ul>
+<li>Every interval whose middle lies in a window is forced to a balance charge. The window follows local
+  wall time, so a daylight-saving night has one hour less or more. Every night in the planning horizon
+  is forced.</li>
+<li>The battery does not discharge in the window; the house runs from the grid. An operating mode still
+  inside its minimum duration ends where the window opens (an export under way when the switch goes on,
+  for example).</li>
+<li>Grid charging is open there whatever <code>allow_grid_charge</code>, the grid-charge price ceiling and the daily
+  cycle limit say. The forced charge and its price are part of the plan's cost.</li>
+<li>The plan has the pack full <code>balance_hold_minutes</code> before the window ends (plus the estimator's full
+  hold with the counter SOC estimator), choosing the cheap intervals before that. A window that cannot
+  fill the pack charges as much as it can. A window that reaches past the horizon is asked for nothing
+  yet.</li>
+<li>The plan after the window starts from a full pack. From the first window on, the energy may exceed a
+  <code>soc_ceiling</code> below 100 %; after switching off with the pack above the ceiling, that stays allowed for
+  36 hours while it drains.</li>
+<li>No weekly balance window is searched for. A completed night is the same completion the weekly tracker
+  uses.</li>
+</ul>
+<p>Switching off, or the end of the window, returns to the normal plan. The new plan can take minutes to
+solve; until it arrives the native Deye controller treats the night rows still in the retained plan as
+<code>HOLD</code>, at once. The deprecated blueprint engine follows the retained rows until the new plan. A grid
+outage keeps priority: <code>BACKUP</code> overrides a night row.</p>
 <h4 id="pessimistic-pv-for-the-balance-window">Pessimistic PV for the balance window</h4>
 <p>The balance window is chosen on the median PV forecast, so a low-PV day can leave the pack short of the
 threshold and the balance missed again. <strong>Sources → Add source → PV pessimistic (optional)</strong> binds a
@@ -2681,7 +2786,7 @@ ceiling blocks a slot of the window, so <code>balance_no_window_in_horizon</code
 without the source.</p>
 <p>The <code>pv_series</code> attribute of the Battery balance sensor and the <code>balance_pv_series</code> attribute of the plan
 sensor say which series decided the candidate windows: <code>pessimistic</code> when the source is configured and
-usable, <code>median</code> otherwise (also without the source); <code>null</code> when <code>lfp_balance</code> is off or there is no
+usable, <code>median</code> otherwise (also without the source); <code>null</code> when <code>lfp_balance</code> is off, night balancing is on or there is no
 battery. The source is optional input and never invalidates the plan. If it is unavailable, stale,
 malformed, negative or does not cover the horizon, the windows fall back to the median series and the plan carries the
 <code>balance_pessimistic_pv_unavailable</code> warning. A source going stale raises no state change, so the fallback
@@ -2794,7 +2899,7 @@ takes effect at the next periodic recalculation (<code>refresh_minutes</code>) o
 </tbody>
 </table></section>
 <h3 id="strategy-switch-release">Strategy-switch release</h3>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-8d0e0d00f6fc-dark.svg"><img src="assets/diagrams/diagram-8d0e0d00f6fc.svg" alt="Diagram 11" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-8d0e0d00f6fc-dark.svg"><img src="assets/diagrams/diagram-8d0e0d00f6fc.svg" alt="Diagram 12" loading="lazy"></picture></figure>
 <p>A strategy change is a <strong>reset</strong>: the carried mode commitment is released so the new strategy is
 not trapped in the old mode's minimum duration. A current export episode is kept so its hurdle is
 not charged twice.</p>
@@ -2803,7 +2908,7 @@ not charged twice.</p>
 picks one strategy per day. It runs at <strong>14:05</strong> (after RCE next-day prices and Solcast), retries
 hourly until <strong>20:00</strong> if next-day prices are missing, and reconciles a half-applied write at Home
 Assistant start.</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-8d8cab23fe75-dark.svg"><img src="assets/diagrams/diagram-8d8cab23fe75.svg" alt="Diagram 12" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-8d8cab23fe75-dark.svg"><img src="assets/diagrams/diagram-8d8cab23fe75.svg" alt="Diagram 13" loading="lazy"></picture></figure>
 <section class="table-scroll"><table>
 <thead>
 <tr>
@@ -2914,7 +3019,7 @@ not answer within 30 seconds, does not stop the others. Clearing the targets sto
 notifications immediately.</p>
 <h3 id="how-a-notification-is-decided">How a notification is decided</h3>
 <p>The integration looks at the published plan on every plan update and once a minute.</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-6e9207c85032-dark.svg"><img src="assets/diagrams/diagram-6e9207c85032.svg" alt="Diagram 13" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-6e9207c85032-dark.svg"><img src="assets/diagrams/diagram-6e9207c85032.svg" alt="Diagram 14" loading="lazy"></picture></figure>
 <ul>
 <li>When both a <code>LIMIT</code> and a favorable window qualify, <code>LIMIT</code> wins.</li>
 <li>A window that overlaps the stored one is the same window: recalculations and BOOST/CHEAP changes
@@ -3115,7 +3220,7 @@ is deprecated and will be removed in a later release. It still works while the i
 the sender; once the integration sends it is silent, because it sends only while the plan's
 <code>notification_preferences.notify_enabled</code> is <code>true</code>. Setup:
 <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/installation.md#blueprint-deprecated">installation guide</a>.</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-4bd0c2bb82d5-dark.svg"><img src="assets/diagrams/diagram-4bd0c2bb82d5.svg" alt="Diagram 14" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-4bd0c2bb82d5-dark.svg"><img src="assets/diagrams/diagram-4bd0c2bb82d5.svg" alt="Diagram 15" loading="lazy"></picture></figure>
 <p>The action receives <code>notification_title</code>, <code>notification_message</code> and <code>event_kind</code>.</p>
 <section class="table-scroll"><table>
 <thead>
@@ -3486,7 +3591,7 @@ refresh of Energy Compass. A logbook entry names the old and new runtime code an
 </tbody>
 </table></section>
 <h3 id="modes">Modes</h3>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-3e417616bc24-dark.svg"><img src="assets/diagrams/diagram-3e417616bc24.svg" alt="Diagram 15" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-3e417616bc24-dark.svg"><img src="assets/diagrams/diagram-3e417616bc24.svg" alt="Diagram 16" loading="lazy"></picture></figure>
 <p><strong>Auto</strong> writes; <strong>Simulation</strong> computes every target and records it in <code>runtime</code> without touching the
 inverter; <strong>Off</strong> releases control. Leaving Auto for Off restores the base profile once, confirms it,
 then leaves later manual settings alone. Disabling the <em>automation</em> skips that restore. A switch to
@@ -3624,7 +3729,11 @@ larger loads come from the grid; 0 A would send the whole house load to the grid
 interval whose planned <code>discharge_kwh</code> is below the 0.05 kWh tolerance (export planned from PV) is reached
 at once. In an LFP balance row
 (<code>balance_hold: true</code>) the charge current stays on at 100 %, <code>CHARGE_GRID</code> targets 100 % and the grid
-current is at least <code>balance_grid_current</code>. In <code>Voltage</code> mode the inverter ends charging on pack voltage, and a
+current is at least <code>balance_grid_current</code>. In <code>Voltage</code> mode a balance <code>CHARGE_GRID</code> row writes 56.0 V,
+the top of the approved TOU voltage range (the 58.4 V curve point lies outside it), so the
+<code>voltage_grid_charge_ceiling</code> does not stop it and the BMS ends the charge; nothing latches "reached".
+The TOU target keeps the battery from discharging on-grid. A <a href="#night-balancing">night row</a> is such a
+row while the switch is on, and runs as <code>HOLD</code> once it is off. In <code>Voltage</code> mode the inverter ends charging on pack voltage, and a
 counter-based SOC source can read 100 % before the pack is full. So at SOC ≥ 100 % in <code>HOLD</code>, <code>CHARGE_PV</code> and
 <code>SELF_CONSUME</code> the controller keeps the normal charge current cap (with the same hysteresis, so there are no 0 A
 rewrites around the ceiling) instead of the buffer current. The grid current is 0 A,
@@ -4100,7 +4209,7 @@ takes the values above.</p>
 <tr>
 <td><code>voltage_grid_charge_ceiling</code></td>
 <td>55.2 V</td>
-<td>TOU voltage for <code>CHARGE_GRID</code> in Voltage mode (49.5–56.0 V); the planned grid current carries the energy</td>
+<td>TOU voltage for <code>CHARGE_GRID</code> in Voltage mode (49.5–56.0 V); the planned grid current carries the energy. A balance row writes 56.0 V instead</td>
 </tr>
 <tr>
 <td><code>old_writers</code></td>

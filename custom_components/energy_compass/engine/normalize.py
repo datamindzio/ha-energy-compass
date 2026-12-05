@@ -286,6 +286,16 @@ def validate_problem(problem: Problem) -> None:
             0
         ].start.astimezone(UTC):
             raise InputError("initial battery mode starts in the future")
+    if problem.night_targets or any(slot.forced_charge for slot in problem.slots):
+        if problem.battery is None:
+            raise InputError("night balancing requires a battery")
+        if finite(problem.night_shortfall_cost, "night_shortfall_cost") < 0:
+            raise InputError("night_shortfall_cost must be nonnegative")
+        for index, energy in problem.night_targets:
+            if type(index) is not int or not 0 <= index < len(problem.slots):
+                raise InputError("invalid night target slot")
+            if not 0 <= finite(energy, "night target") <= problem.battery.capacity_kwh:
+                raise InputError("night target must be within capacity")
     balance_active = bool(
         problem.balance_windows
         or problem.balance_threshold_kwh

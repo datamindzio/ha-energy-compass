@@ -8,7 +8,7 @@ from datetime import UTC, timedelta
 
 import numpy as np
 
-from .charge_price import price_allows_grid_charge
+from .charge_price import grid_charge_open, price_allows_grid_charge
 from .hold_exposure import hold_exposure
 from .idle_drain import cumulative, drain_schedule
 from .machine_state import _TOL as _CLASSIFIER_TOLERANCE
@@ -392,11 +392,7 @@ def _owed(problem, drains, held_until, terminal=True) -> tuple[float, ...]:
         hours = _hours(slot)
         owed.append(max(reserve - lost, later, 0.0))
         charge = max(slot.pv_kwh - slot.load_kwh, 0)
-        if (
-            battery.allow_grid_charge
-            and slot.start.astimezone(UTC) >= held_until
-            and price_allows_grid_charge(problem, slot)
-        ):
+        if slot.start.astimezone(UTC) >= held_until and grid_charge_open(problem, slot):
             charge += problem.site.grid_import_kw * hours
         later = (
             owed[-1]
@@ -996,8 +992,7 @@ def constrain_modes(model, problem: Problem, vectors, *, flexible_load=False) ->
         )
         curt_max = model.upper[v["curt"]]
         available = {
-            "CHARGE_GRID": battery.allow_grid_charge
-            and price_allows_grid_charge(problem, slot)
+            "CHARGE_GRID": grid_charge_open(problem, slot)
             and charge_max >= surplus + activity,
             "CHARGE_PV": pv_max >= activity,
             "DISCHARGE_GRID": battery.allow_battery_export

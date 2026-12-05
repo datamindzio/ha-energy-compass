@@ -3,7 +3,7 @@
 import re
 from collections.abc import Mapping
 from copy import deepcopy
-from datetime import datetime
+from datetime import datetime, time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .config_models import (
@@ -43,6 +43,9 @@ NUMBERS = {
     "balance_hold_minutes": ("battery", 60, 15, 360, "min"),
     "balance_soc_threshold": ("battery", 99, 90, 100, "%"),
     "balance_value": ("battery", 5.0, 0, 1000, "currency"),
+    # Pack voltage that counts as top of charge; 0 takes it from the estimator or
+    # the controller (`balance_evidence.py`).
+    "balance_top_voltage": ("battery", 0, 0, 2000, "V"),
     "soc_max_age_seconds": ("battery", 600, 1, 86400, "s"),
     "bms_max_age_seconds": ("battery", 600, 1, 86400, "s"),
     "soc_disagreement_percent": ("battery", 5, 0, 100, "%"),
@@ -151,6 +154,7 @@ BOOLEANS = {
     "notify_enabled": ("notifications", False),
     "autonomy_reserve": ("planning", False),
     "lfp_balance": ("battery", False),
+    "night_balancing": ("battery", False),
 }
 CHOICES = {
     "calibration": ("tariffs", ["unvalidated", "verified"]),
@@ -178,6 +182,30 @@ GROUPS = (
 EXPERT_GROUPS = ("planning", "compass", "performance", "presentation")
 
 
+# Entry-level stamp of the last time nightly balancing was switched off.
+NIGHT_OFF_AT = "night_balancing_off_at"
+
+# The local-time window of the nightly balancing switch.
+NIGHT_WINDOW = {"night_balance_start": "22:00:00", "night_balance_end": "06:00:00"}
+
+
+def night_window(values: Mapping) -> tuple[time, time]:
+    """The configured nightly balancing window; start after end crosses midnight."""
+    found = []
+    for key, default in NIGHT_WINDOW.items():
+        raw = values.get(key, default)
+        try:
+            parsed = time.fromisoformat(raw)
+        except (TypeError, ValueError) as err:
+            raise InputError(f"invalid {key}") from err
+        if parsed.tzinfo is not None:
+            raise InputError(f"invalid {key}")
+        found.append(parsed)
+    if found[0] == found[1]:
+        raise InputError("night balancing window is empty")
+    return found[0], found[1]
+
+
 def native_notifications_active(values: Mapping[str, object]) -> bool:
     """True when Energy Compass itself sends the window notifications (DD-1)."""
     return bool(
@@ -194,6 +222,8 @@ def default_configuration(currency: str, timezone: str) -> dict:
     settings.update(
         quiet_start="22:00:00",
         quiet_end="08:00:00",
+        night_balance_start=NIGHT_WINDOW["night_balance_start"],
+        night_balance_end=NIGHT_WINDOW["night_balance_end"],
         notify_actions=[],
         notify_events=["favorable", "limit"],
         notify_services=[],
@@ -250,7 +280,7 @@ ENTITY_SET_SETTINGS = frozenset(
 # cost sensors' unit of measurement.
 ENTITY_SET_TOP_LEVEL = frozenset({"name", "currency"})
 # Settings the entity platforms read on every publication; a live apply reaches them.
-RUNTIME_READ_SETTINGS = frozenset({"cost_precision", "strategy"})
+RUNTIME_READ_SETTINGS = frozenset({"cost_precision", "strategy", "night_balancing"})
 
 
 def options_require_reload(previous: Mapping, new: Mapping) -> bool:
@@ -379,6 +409,9 @@ def validate_configuration(
         if values[key] not in choices:
             raise InputError(f"invalid {key}")
     _validate_notify_targets(values)
+    for key, default in NIGHT_WINDOW.items():
+        values.setdefault(key, default)
+    night_window(values)
     if (
         not values["hardware_floor"]
         <= values["operating_floor"]
