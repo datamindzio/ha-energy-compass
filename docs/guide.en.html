@@ -2656,7 +2656,9 @@ proves it depends on what the installation can read (<code>completion_evidence</
 </table></section>
 <p>The battery direction comes from the estimator's <code>current</code> (else <code>power</code>, or the <code>battery_power</code>
 measurement) binding, else from the controller device's <code>battery_current</code> (else <code>battery_power</code>)
-sensor; without any, nothing counts. Voltage and current are read every minute and at every
+sensor; without any, nothing counts, so no weekly or nightly balance can complete although
+<code>completion_evidence</code> reads <code>voltage</code>: bind a current or power source, or enable one of those
+device sensors. Voltage and current are read every minute and at every
 recalculation. A SOC of 100 % alone never completes a balance while a voltage is known: a counter that
 re-anchors to full, with the pack idle or sagging below the top, proves nothing. For the same reason
 the first start does not replay SOC history there: the balance is due until it is proven. Lower
@@ -2730,7 +2732,9 @@ reports <code>ok</code>, <code>eligible</code>, <code>scheduled</code>, <code>ho
 <li>Every interval whose middle lies in a window is forced to a balance charge. The window follows local
   wall time, so a daylight-saving night has one hour less or more. Every night in the planning horizon
   is forced.</li>
-<li>The battery does not discharge in the window; the house runs from the grid.</li>
+<li>The battery does not discharge in the window; the house runs from the grid. An operating mode still
+  inside its minimum duration ends where the window opens (an export under way when the switch goes on,
+  for example).</li>
 <li>Grid charging is open there whatever <code>allow_grid_charge</code>, the grid-charge price ceiling and the daily
   cycle limit say. The forced charge and its price are part of the plan's cost.</li>
 <li>The plan has the pack full <code>balance_hold_minutes</code> before the window ends (plus the estimator's full

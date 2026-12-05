@@ -290,7 +290,8 @@ for the solver. Where a pack voltage is known, the reading it takes is not the S
 top-of-charge evidence of `balance_evidence.py`: a balance row of the published plan in force,
 `V ≥ balance_top_voltage` (0: the estimator's `full_min_voltage`, else the controller's
 `voltage_grid_charge_ceiling × 10`) and no discharge, plus the estimator's own full proof under the
-counter SOC estimator. Without any pack voltage it takes the SOC.
+counter SOC estimator. Without any pack voltage it takes the SOC; with a voltage but no battery
+current or power to show the direction, nothing counts.
 
 `engine/balance.candidate_windows` proposes hour-aligned windows `c` of consecutive slots long
 enough to cover `balance_hold_minutes`. While the phase is `due`, only starts within the next 24 h
@@ -386,8 +387,10 @@ remaining slots up to d can charge)`. The shortfall price is a model-only term, 
 `Plan.objective`; it keeps an unfillable window feasible. A window whose deadline lies beyond the
 horizon gets no target yet. From the first forced slot the energy upper bound is full capacity (all
 slots if the initial energy is already above the ceiling). A forced slot 0 drops the carried
-operating-mode commitment, and the coordinator stores none from a forced row. The published rows of
-forced slots are `CHARGE_GRID` with `balance_hold` and `night_balance`.
+operating-mode commitment; before that, a carried commitment's clock is moved back so that its minimum
+duration ends no later than the first forced slot starts (a discharge held into the window would leave
+no plan). The coordinator stores none from a forced row. The published rows of forced slots are
+`CHARGE_GRID` with `balance_hold` and `night_balance`.
 
 ## Dispatch strategies
 

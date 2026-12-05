@@ -154,6 +154,37 @@ def test_full_above_a_lower_ceiling():
     assert plan.flows[7].end_soc_kwh == pytest.approx(CAP, abs=1e-4)
 
 
+def test_lower_ceiling_still_binds_before_the_first_window():
+    # PV surplus in the late morning that the solver would store above the
+    # ceiling if allowed: the lift starts only at the first forced slot.
+    slots = tuple(
+        replace(slot, pv_kwh=6.0) if index < 6 else slot
+        for index, slot in enumerate(_slots(datetime(2026, 12, 5, 10, tzinfo=UTC), 24))
+    )
+    problem = _problem(slots)
+    problem = replace(
+        problem,
+        site=SiteLimits(10, 15, 10, True),
+        battery=replace(problem.battery, maximum_soc_fraction=0.9),
+    )
+    problem = _apply(problem)
+    first = next(i for i, slot in enumerate(problem.slots) if slot.forced_charge)
+    assert first == 12
+    assert problem.balance_lift_slots == tuple(range(first, len(slots)))
+
+    plan = solve(problem, time_limit_s=30)
+    assert max(flow.end_soc_kwh for flow in plan.flows[:first]) <= 0.9 * CAP + 1e-4
+    assert plan.flows[19].end_soc_kwh == pytest.approx(CAP, abs=1e-4)
+
+
+def test_energy_already_above_the_ceiling_lifts_every_slot():
+    problem = _problem(_slots(datetime(2026, 12, 5, 10, tzinfo=UTC), 24), initial=24.0)
+    problem = replace(
+        problem, battery=replace(problem.battery, maximum_soc_fraction=0.9)
+    )
+    assert _apply(problem).balance_lift_slots == tuple(range(24))
+
+
 def test_unreachable_full_still_plans_as_much_as_possible():
     # One interval left of the window: 8 kWh is all the charger can add.
     problem = _problem(_slots(datetime(2026, 12, 6, 5, tzinfo=UTC), 6), initial=5.0)
@@ -172,6 +203,44 @@ def test_carried_discharge_commitment_does_not_block_the_window():
     )
     plan = solve(_apply(problem), time_limit_s=30)
     assert all(flow.discharge_kwh <= 1e-6 for flow in plan.flows)
+
+
+@pytest.mark.parametrize("since_minutes", [5, 50])
+def test_export_commitment_reaching_into_the_window_ends_where_it_opens(since_minutes):
+    # The switch goes on while an export run is inside its minimum duration: the
+    # run lasts up to the window instead of leaving the evening without a plan.
+    first = datetime(2026, 12, 5, 21, 15, tzinfo=UTC)
+    problem = _problem(
+        _slots(first, 24, buy=lambda _: 1.0, minutes=15),
+        initial=20.0,
+        limit_export_to_pv=False,
+        initial_dispatch_mode="DISCHARGE_GRID",
+        initial_dispatch_mode_since=first - timedelta(minutes=since_minutes),
+        initial_battery_mode="discharge",
+        initial_battery_mode_since=first - timedelta(minutes=since_minutes),
+    )
+    problem = replace(
+        problem,
+        site=SiteLimits(10, 15, 10, True),
+        battery=replace(problem.battery, allow_battery_export=True),
+    )
+    plan = solve(_apply(problem), time_limit_s=30)
+    assert all(flow.grid_export_kwh > 0 for flow in plan.flows[:3])
+    assert all(flow.discharge_kwh <= 1e-6 for flow in plan.flows[3:])
+
+
+def test_commitment_over_before_the_window_keeps_its_clock():
+    first = datetime(2026, 12, 5, 12, tzinfo=UTC)
+    since = first - timedelta(minutes=5)
+    problem = _apply(
+        _problem(
+            _slots(first, 24),
+            initial_dispatch_mode="SELF_CONSUME",
+            initial_dispatch_mode_since=since,
+        )
+    )
+    assert problem.initial_dispatch_mode == "SELF_CONSUME"
+    assert problem.initial_dispatch_mode_since == since
 
 
 def test_horizon_ending_inside_a_window_asks_nothing_yet():

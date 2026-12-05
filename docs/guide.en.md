@@ -1722,7 +1722,9 @@ proves it depends on what the installation can read (`completion_evidence` attri
 
 The battery direction comes from the estimator's `current` (else `power`, or the `battery_power`
 measurement) binding, else from the controller device's `battery_current` (else `battery_power`)
-sensor; without any, nothing counts. Voltage and current are read every minute and at every
+sensor; without any, nothing counts, so no weekly or nightly balance can complete although
+`completion_evidence` reads `voltage`: bind a current or power source, or enable one of those
+device sensors. Voltage and current are read every minute and at every
 recalculation. A SOC of 100 % alone never completes a balance while a voltage is known: a counter that
 re-anchors to full, with the pack idle or sagging below the top, proves nothing. For the same reason
 the first start does not replay SOC history there: the balance is due until it is proven. Lower
@@ -1791,7 +1793,9 @@ While the switch is on:
 - Every interval whose middle lies in a window is forced to a balance charge. The window follows local
   wall time, so a daylight-saving night has one hour less or more. Every night in the planning horizon
   is forced.
-- The battery does not discharge in the window; the house runs from the grid.
+- The battery does not discharge in the window; the house runs from the grid. An operating mode still
+  inside its minimum duration ends where the window opens (an export under way when the switch goes on,
+  for example).
 - Grid charging is open there whatever `allow_grid_charge`, the grid-charge price ceiling and the daily
   cycle limit say. The forced charge and its price are part of the plan's cost.
 - The plan has the pack full `balance_hold_minutes` before the window ends (plus the estimator's full

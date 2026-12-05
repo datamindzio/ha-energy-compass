@@ -1764,7 +1764,9 @@ Co to udowadnia, zależy od tego, co instalacja potrafi odczytać (atrybut `comp
 
 Kierunek baterii pochodzi z powiązania `current` estymatora (a bez niego `power` lub pomiaru
 `battery_power`), a bez nich z sensora `battery_current` (lub `battery_power`) urządzenia sterownika;
-bez żadnego nic się nie liczy. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC
+bez żadnego nic się nie liczy, więc żaden balans, tygodniowy ani nocny, się nie zakończy, choć
+`completion_evidence` pokazuje `voltage`: podepnij źródło prądu lub mocy albo włącz jeden z tych
+sensorów urządzenia. Napięcie i prąd są czytane co minutę i przy każdym przeliczeniu. Sam SOC
 100 % nigdy nie kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną, przy
 bezczynnej albo opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze
 uruchomienie nie odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.
@@ -1830,7 +1832,8 @@ Przy włączonym przełączniku:
 - Każdy przedział, którego środek leży w oknie, jest wymuszonym ładowaniem balansującym. Okno trzyma się
   lokalnego zegara, więc noc zmiany czasu ma godzinę mniej lub więcej. Wymuszona jest każda noc w
   horyzoncie planu.
-- Bateria nie rozładowuje się w oknie; dom pracuje z sieci.
+- Bateria nie rozładowuje się w oknie; dom pracuje z sieci. Tryb pracy, któremu trwa jeszcze minimalny
+  czas, kończy się z otwarciem okna (na przykład eksport w toku przy włączaniu przełącznika).
 - Ładowanie z sieci jest tam otwarte niezależnie od `allow_grid_charge`, sufitu ceny ładowania z sieci
   i dziennego limitu cykli. Wymuszone ładowanie i jego cena są częścią kosztu planu.
 - Plan ma pełną baterię na `balance_hold_minutes` przed końcem okna (przy estymatorze z liczników także

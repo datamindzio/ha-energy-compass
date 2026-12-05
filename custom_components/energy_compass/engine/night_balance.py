@@ -121,6 +121,22 @@ def _targets(
     return tuple(targets)
 
 
+def _ending_by(problem: Problem, opens: datetime) -> Problem:
+    """Move carried commitment clocks back so that none runs past `opens`.
+
+    A run still inside its minimum duration there could ask for a discharge the
+    window forbids; it lasts up to the window instead.
+    """
+    latest = opens.astimezone(UTC) - timedelta(minutes=problem.minimum_mode_minutes)
+    changes = {
+        name: latest
+        for name in ("initial_dispatch_mode_since", "initial_battery_mode_since")
+        if (since := getattr(problem, name)) is not None
+        and since.astimezone(UTC) > latest
+    }
+    return replace(problem, **changes) if changes else problem
+
+
 def apply(
     problem: Problem,
     *,
@@ -142,10 +158,12 @@ def apply(
         for i, slot in enumerate(problem.slots)
     )
     battery = problem.battery
-    above = battery.initial_kwh > battery.capacity_kwh * battery.maximum_soc_fraction
+    ceiling = battery.capacity_kwh * battery.maximum_soc_fraction
+    above = battery.initial_kwh > ceiling + _TOL
     # The pack goes to 100 %, above a lower configured ceiling, and from then on can
-    # only drain back under it at load pace.
-    first = 0 if above + _TOL else min(forced)
+    # only drain back under it at load pace. Before the first forced interval the
+    # configured ceiling binds.
+    first = 0 if above else min(forced)
     prices = [abs(s.buy_per_kwh) for s in slots] + [abs(s.sell_per_kwh) for s in slots]
     problem = replace(
         problem,
@@ -161,15 +179,15 @@ def apply(
         night_shortfall_cost=100.0
         + 10.0 * max(prices) * max(1.0, problem.import_weight),
     )
-    if 0 in forced:
-        # A carried commitment may ask for a discharge the window forbids.
-        problem = replace(
-            problem,
-            initial_dispatch_mode=None,
-            initial_dispatch_mode_since=None,
-            initial_dispatch_released=False,
-            initial_dispatch_reserve_hold=False,
-            initial_battery_mode=None,
-            initial_battery_mode_since=None,
-        )
-    return problem
+    if 0 not in forced:
+        return _ending_by(problem, problem.slots[min(forced)].start)
+    # A carried commitment may ask for a discharge the window forbids.
+    return replace(
+        problem,
+        initial_dispatch_mode=None,
+        initial_dispatch_mode_since=None,
+        initial_dispatch_released=False,
+        initial_dispatch_reserve_hold=False,
+        initial_battery_mode=None,
+        initial_battery_mode_since=None,
+    )
