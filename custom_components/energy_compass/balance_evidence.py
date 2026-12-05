@@ -37,6 +37,23 @@ class TopLatch:
     cut_off: bool = False
 
 
+def stored_latch(latch: TopLatch) -> dict:
+    return {"seen_at": latch.seen_at.isoformat(), "cut_off": latch.cut_off}
+
+
+def restore_latch(raw, now: datetime, max_gap: timedelta) -> TopLatch | None:
+    """A persisted latch still within `max_gap`; anything unreadable is no latch."""
+    try:
+        seen_at = datetime.fromisoformat(raw["seen_at"])
+        cut_off = raw["cut_off"]
+        age = now - seen_at
+    except KeyError, TypeError, ValueError:
+        return None
+    if not isinstance(cut_off, bool) or not timedelta(0) <= age <= max_gap:
+        return None
+    return TopLatch(seen_at, cut_off)
+
+
 def balance_row_active(
     rows: Iterable[Mapping], now: datetime, *, night_balancing: bool
 ) -> bool:

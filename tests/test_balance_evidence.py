@@ -7,9 +7,12 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.energy_compass.balance_evidence import (
+    TopLatch,
     balance_row_active,
     follow_top,
     night_report,
+    restore_latch,
+    stored_latch,
     top_reading,
 )
 from custom_components.energy_compass.balance_tracker import (
@@ -173,6 +176,32 @@ def test_unknown_readings_keep_the_latch_only_up_to_the_gap():
         assert reading is None and kept == latch
     reading, kept = follow_top(latch, at + GAP * 2, *RESTING, TOP, GAP)
     assert reading == -inf and kept is None
+
+
+@pytest.mark.parametrize("cut_off", [False, True])
+def test_a_stored_latch_is_restored_up_to_the_gap(cut_off):
+    latch = TopLatch(START, cut_off)
+    assert restore_latch(stored_latch(latch), START + GAP, GAP) == latch
+    late = START + GAP + timedelta(seconds=1)
+    assert restore_latch(stored_latch(latch), late, GAP) is None
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        None,
+        "garbage",
+        {},
+        {"seen_at": START.isoformat()},
+        {"seen_at": "not a time", "cut_off": True},
+        {"seen_at": "2026-11-25T14:00:00", "cut_off": True},
+        {"seen_at": 5, "cut_off": True},
+        {"seen_at": START.isoformat(), "cut_off": "yes"},
+        {"seen_at": (START + GAP).isoformat(), "cut_off": True},
+    ],
+)
+def test_an_unreadable_or_future_latch_is_no_latch(raw):
+    assert restore_latch(raw, START, GAP) is None
 
 
 def test_a_completed_night_serves_the_weekly_balance():

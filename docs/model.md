@@ -293,9 +293,11 @@ else the controller's `voltage_grid_charge_ceiling × 10`) and no discharge, plu
 full proof under the counter SOC estimator. After such a reading in the same run of balance rows,
 once the charge has tapered off (at most 2 A or 100 W), readings with `V ≥ 0.97·V_top` and no
 discharge count as well; the end of the run, a discharge, `V < 0.97·V_top` or `soc_max_age_seconds`
-without a definite reading forget it, as does a restart. Without any pack voltage it takes the SOC;
-with a voltage but no battery current or power to show the direction, nothing counts
-(`completion_missing_source`, and a Repairs issue while a balance is wanted).
+without a definite reading forget it. It is kept in the balance store beside the hold, so a restart or
+reload keeps it unless more than `soc_max_age_seconds` passed since the last definite reading. Without
+any pack voltage it takes the SOC; with a voltage but no battery current or power to show the
+direction, nothing counts (`completion_missing_source`, and a Repairs issue while a balance is wanted,
+removed when the entry is unloaded or disabled).
 
 `engine/balance.candidate_windows` proposes hour-aligned windows `c` of consecutive slots long
 enough to cover `balance_hold_minutes`. While the phase is `due`, only starts within the next 24 h

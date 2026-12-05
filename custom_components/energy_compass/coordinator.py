@@ -22,7 +22,13 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import calibration
-from .balance_evidence import balance_row_active, follow_top, night_report
+from .balance_evidence import (
+    balance_row_active,
+    follow_top,
+    night_report,
+    restore_latch,
+    stored_latch,
+)
 from .balance_evidence_ha import evidence_sources
 from .balance_evidence_ha import read as read_evidence
 from .balance_tracker import (
@@ -77,6 +83,8 @@ _LOGGER = logging.getLogger(__name__)
 # An upward SOC jump (BMS recalibration near full) keeps the retained plan for
 # this long while fresh reports confirm the new level; beyond it, it is an error.
 SOC_REBASE_GRACE_SECONDS = 300
+# Key of the top of charge in the balance store, beside the hold state.
+TOP_LATCH_KEY = "top_latch"
 
 
 class EnergyCompassCoordinator(DataUpdateCoordinator):
@@ -130,7 +138,7 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         self._balance_persist = True
         self._balance_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.balance")
         self._balance_unsub = None
-        # The top of charge the balance row in force has reached; a restart forgets it.
+        # The top of charge the balance row in force has reached; stored with the hold.
         self._top_latch = None
         self._calibration = calibration.empty_state()
         self._calibration_store = Store(
@@ -161,6 +169,10 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             await self._grid_charge_store.async_load(), dt_util.utcnow()
         )
         self._balance = await self._balance_store.async_load()
+        latch = None
+        if isinstance(self._balance, dict):
+            self._balance = dict(self._balance)
+            latch = self._balance.pop(TOP_LATCH_KEY, None)
         if self._balance is not None and not valid_state(self._balance):
             _LOGGER.warning(
                 "Invalid stored balance state %r; reseeding from history",
@@ -169,6 +181,11 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             self._balance = None
         if self._balance is None:
             self._balance = await self._seed_balance()
+        else:
+            max_age = self.configuration["settings"].get("soc_max_age_seconds", 600)
+            self._top_latch = restore_latch(
+                latch, dt_util.utcnow(), timedelta(seconds=max_age)
+            )
         stored = await self._calibration_store.async_load()
         if stored is not None and not calibration.valid_state(stored):
             _LOGGER.warning("Invalid stored calibration state; starting empty")
@@ -292,8 +309,17 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             balance_settings(self.configuration["settings"]), max_gap_seconds=None
         )
         state = seed_from_history(samples, settings)
-        self._balance_store.async_delay_save(lambda: self._balance, 1)
+        self._save_balance_later()
         return state
+
+    def _balance_payload(self) -> dict:
+        """The hold state, with the remembered top of charge while there is one."""
+        if self._top_latch is None:
+            return self._balance
+        return {**self._balance, TOP_LATCH_KEY: stored_latch(self._top_latch)}
+
+    def _save_balance_later(self):
+        self._balance_store.async_delay_save(self._balance_payload, 1)
 
     def _observe_balance(self, values, percent, at):
         if self._balance is None:
@@ -302,7 +328,7 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         if updated != self._balance:
             self._balance = updated
             self._balance_persist = True
-            self._balance_store.async_delay_save(lambda: self._balance, 1)
+            self._save_balance_later()
 
     def _evidence_sources(self):
         if not self.configuration["sources"].get("battery_enabled"):
@@ -323,8 +349,9 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
                 now,
                 night_balancing=values.get("night_balancing", False),
             )
+        before = self._top_latch
         reading, self._top_latch = follow_top(
-            self._top_latch,
+            before,
             now,
             active,
             voltage,
@@ -344,6 +371,9 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
                 )
             )
         self._observe_balance(values, reading, now)
+        if self._balance is not None and self._top_latch != before:
+            self._balance_persist = True
+            self._save_balance_later()
 
     def _update_balance_issue(self, sources):
         """A repair while a wanted balance can never complete: no battery direction."""
@@ -1438,11 +1468,17 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug(
                     "Discarded failed advisory worker during unload", exc_info=True
                 )
+        # An unloaded or disabled entry waits for no balance.
+        ir.async_delete_issue(
+            self.hass,
+            DOMAIN,
+            BALANCE_DIRECTION_ISSUE.format(entry_id=self.entry.entry_id),
+        )
         await self._store.async_save(self._anchors)
         await self._dispatch_store.async_save(self._battery_commitment)
         await self._export_store.async_save(self._export_commitment)
         await self._grid_charge_store.async_save(self._grid_charge_commitment)
         if self._balance is not None and self._balance_persist:
-            await self._balance_store.async_save(self._balance)
+            await self._balance_store.async_save(self._balance_payload())
         await self._calibration_store.async_save(self._calibration)
         await self.soc_estimator.async_stop()

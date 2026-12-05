@@ -1726,7 +1726,8 @@ sensor, if exactly one of that kind exists. Without any, nothing counts, so no w
 balance can complete although `completion_evidence` reads `voltage`. The sensor and the Night
 balancing switch then show `completion_missing_source: battery_direction` (otherwise `null`), and
 while night balancing or `lfp_balance` is on a Repairs issue says so until a source is found: bind a
-current or power source, or enable one of those device sensors. Voltage and current are read every
+current or power source, or enable one of those device sensors. Unloading or disabling the entry
+removes the issue. Voltage and current are read every
 minute and at every recalculation. A SOC of 100 % alone never completes a balance while a voltage is
 known: a counter that re-anchors to full, with the pack idle or sagging below the top, proves nothing.
 For the same reason the first start does not replay SOC history there: the balance is due until it is
@@ -1740,8 +1741,9 @@ relaxes below the top voltage, for example from 552 V to 540–545 V. Those minu
 has since tapered off (at most 2 A, or 100 W; idle counts). From then on a short recharge below the top
 counts too. The top is forgotten, and the hold restarts, when the balance rows end, the battery
 discharges, the voltage falls below 97 % of the top voltage (535 V for 552 V), or no definite reading
-arrives for `soc_max_age_seconds`. A restart or reload of Energy Compass forgets it too. A pack that
-never reached the top in a balance row proves nothing, however long it rests just below.
+arrives for `soc_max_age_seconds`. It is stored with the hold, so a restart or reload of Energy Compass
+keeps it; one that comes back more than `soc_max_age_seconds` after the last definite reading forgets it.
+A pack that never reached the top in a balance row proves nothing, however long it rests just below.
 
 ```mermaid
 flowchart TD
