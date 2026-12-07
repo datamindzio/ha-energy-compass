@@ -1,13 +1,6 @@
 """AttrsV1 builder (ADR-0019 §6). Location only as a municipality id; no tariff text or inverter model."""
 
-import json
-from pathlib import Path
-
-_MANIFEST = Path(__file__).resolve().parent.parent / "manifest.json"
-
-
-def _compass_version() -> str:
-    return json.loads(_MANIFEST.read_text())["version"]
+from ..settings import VERSION
 
 
 def build_attrs(
@@ -39,7 +32,7 @@ def build_attrs(
         "battery_kwh_nominal": battery_kwh_nominal,
         "battery_kwh_usable": battery_kwh_usable,
         "soc_floor_pct": soc_floor_pct,
-        "compass_version": _compass_version(),
+        "compass_version": VERSION,
     }
     grid_connection_kw = atlas_settings.get("grid_connection_kw")
     if grid_connection_kw is not None:
