@@ -1,9 +1,11 @@
 """Installation settings and shared validation for all entry flows."""
 
+import json
 import re
 from collections.abc import Mapping
 from copy import deepcopy
 from datetime import datetime, time
+from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .config_models import (
@@ -22,6 +24,10 @@ from .soc_estimator_config import estimator_active
 from .soc_estimator_config import validate as validate_estimator
 
 DOMAIN = "energy_compass"
+# Read at import: Home Assistant imports the integration off the event loop.
+VERSION = json.loads(
+    (Path(__file__).parent / "manifest.json").read_text(encoding="utf-8")
+)["version"]
 
 # STRATEGIES and STRATEGY_OWNED_KEYS are imported above: engine.models / engine.strategy
 # are the single source of truth, so this module and its importers just re-use the name.
