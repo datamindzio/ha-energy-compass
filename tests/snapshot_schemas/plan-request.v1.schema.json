@@ -1,0 +1,687 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://energycompass.pl/schemas/core/plan-request.v1.json",
+  "title": "energy-compass-core plan request, schema version 1",
+  "description": "Input of energy_compass_core.plan (docs/adr/0008-core-extraction-boundary.md). Core validates semantically too and raises ValidationError(field, message) with a JSON-pointer-like field (e.g. `problem.slots`, `problem.battery.initial_kwh`, `problem.slots[3].pv_kwh`).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "problem"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slots",
+        "site",
+        "battery",
+        "terminal_mode",
+        "terminal_value_per_kwh",
+        "remaining_daily_throughput_kwh",
+        "timezone"
+      ],
+      "properties": {
+        "slots": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 192,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "start",
+              "end",
+              "pv_kwh",
+              "load_kwh"
+            ],
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "ISO 8601 with offset"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time",
+                "description": "ISO 8601 with offset"
+              },
+              "buy_per_kwh": {
+                "type": "number",
+                "description": "Invoice buy price per kWh for the slot. Optional only when the request has `tariff`; given with `tariff`: validation error `slots[i].buy_per_kwh`."
+              },
+              "sell_per_kwh": {
+                "type": "number",
+                "description": "As buy_per_kwh."
+              },
+              "pv_kwh": {
+                "type": "number",
+                "minimum": 0
+              },
+              "load_kwh": {
+                "type": "number",
+                "minimum": 0
+              },
+              "buy_energy_per_kwh": {
+                "type": "number",
+                "default": 0.0
+              },
+              "forced_charge": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "description": "engine Slot (ha-energy-compass 0.1.49 engine/models.py:39-51)"
+          },
+          "description": "Contiguous (slot[i].end == slot[i+1].start), last end - first start ≤ 48 h, else validation error `problem.slots` naming the horizon (PRD S-002). 48 h × 15 min = 192."
+        },
+        "site": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "inverter_kw",
+            "grid_import_kw",
+            "grid_export_kw",
+            "allow_curtailment"
+          ],
+          "properties": {
+            "inverter_kw": {
+              "type": "number"
+            },
+            "grid_import_kw": {
+              "type": "number"
+            },
+            "grid_export_kw": {
+              "type": "number"
+            },
+            "allow_curtailment": {
+              "type": "boolean"
+            }
+          },
+          "description": "engine SiteLimits (models.py:54-59)"
+        },
+        "battery": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "capacity_kwh",
+                "minimum_soc_fraction",
+                "maximum_soc_fraction",
+                "initial_kwh",
+                "charge_kw",
+                "discharge_kw",
+                "eta_charge",
+                "eta_discharge",
+                "wear_per_kwh",
+                "allow_grid_charge",
+                "allow_battery_export"
+              ],
+              "properties": {
+                "capacity_kwh": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "minimum_soc_fraction": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "maximum_soc_fraction": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "initial_kwh": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "SOC0 in kWh; outside [0, capacity_kwh]: validation error `problem.battery.initial_kwh`"
+                },
+                "charge_kw": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "discharge_kw": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "eta_charge": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1
+                },
+                "eta_discharge": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1
+                },
+                "wear_per_kwh": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "allow_grid_charge": {
+                  "type": "boolean"
+                },
+                "allow_battery_export": {
+                  "type": "boolean"
+                },
+                "idle_drain_kw": {
+                  "type": "number",
+                  "default": 0.0
+                }
+              },
+              "description": "engine Battery (models.py:62-75)"
+            }
+          ]
+        },
+        "terminal_mode": {
+          "enum": [
+            "preserve_initial",
+            "value"
+          ]
+        },
+        "terminal_value_per_kwh": {
+          "type": "number"
+        },
+        "remaining_daily_throughput_kwh": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "timezone": {
+          "type": "string",
+          "description": "IANA name, e.g. Europe/Warsaw"
+        },
+        "minimum_mode_minutes": {
+          "type": "number",
+          "default": 60
+        },
+        "limit_export_to_pv": {
+          "type": "boolean",
+          "default": true
+        },
+        "export_limit_scope": {
+          "enum": [
+            "local_day",
+            "produced"
+          ],
+          "default": "local_day"
+        },
+        "initial_battery_mode": {
+          "enum": [
+            "charge",
+            "discharge",
+            null
+          ],
+          "default": null
+        },
+        "initial_battery_mode_since": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "pv_generated_today_kwh": {
+          "type": "number",
+          "default": 0.0
+        },
+        "grid_exported_today_kwh": {
+          "type": "number",
+          "default": 0.0
+        },
+        "minimum_mode_power_kw": {
+          "type": "number",
+          "default": 0.1
+        },
+        "initial_dispatch_mode": {
+          "enum": [
+            "CHARGE_GRID",
+            "CHARGE_PV",
+            "SELF_CONSUME",
+            "DISCHARGE_GRID",
+            "HOLD",
+            "CURTAIL",
+            null
+          ],
+          "default": null
+        },
+        "initial_dispatch_mode_since": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "initial_dispatch_released": {
+          "type": "boolean",
+          "default": false
+        },
+        "initial_dispatch_reserve_hold": {
+          "type": "boolean",
+          "default": false
+        },
+        "minimum_export_episode_benefit": {
+          "type": "number",
+          "default": 1.0
+        },
+        "initial_export_active": {
+          "type": "boolean",
+          "default": false
+        },
+        "minimum_grid_charge_episode_benefit": {
+          "type": "number",
+          "default": 0.0
+        },
+        "initial_grid_charge_active": {
+          "type": "boolean",
+          "default": false
+        },
+        "maximum_grid_charge_price": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "strategy": {
+          "enum": [
+            "cost_min",
+            "self_sufficiency",
+            "backup_ready",
+            "pv_swap",
+            "max_export",
+            "grid_friendly"
+          ],
+          "default": "cost_min"
+        },
+        "import_weight": {
+          "type": "number",
+          "default": 1.0
+        },
+        "export_weight": {
+          "type": "number",
+          "default": 1.0
+        },
+        "import_kwh_weight": {
+          "type": "number",
+          "default": 0.0
+        },
+        "battery_export_penalty_per_kwh": {
+          "type": "number",
+          "default": 0.0
+        },
+        "pv_export_margin": {
+          "type": "number",
+          "default": 0.0
+        },
+        "hold_miss_share": {
+          "type": "number",
+          "default": 0.0
+        },
+        "soc_target_kwh": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "soc_target_window": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "soc_target_weight": {
+          "type": "number",
+          "default": 0.0
+        },
+        "peak_reserve_kwh": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "peak_reserve_window": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "peak_reserve_weight": {
+          "type": "number",
+          "default": 0.0
+        },
+        "export_reserve_kwh": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "export_reserve_window": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "export_reserve_weight": {
+          "type": "number",
+          "default": 0.0
+        },
+        "peak_import_weight": {
+          "type": "number",
+          "default": 0.0
+        },
+        "soft_import_cap_kw": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "soft_export_cap_kw": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "cap_violation_weight": {
+          "type": "number",
+          "default": 0.0
+        },
+        "strategy_changed": {
+          "type": "boolean",
+          "default": false
+        },
+        "balance_windows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "slots",
+              "mode"
+            ],
+            "properties": {
+              "slots": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "mode": {
+                "enum": [
+                  "CHARGE_PV",
+                  "CHARGE_GRID"
+                ]
+              },
+              "fallback_cost": {
+                "type": "number",
+                "default": 0.0
+              }
+            },
+            "description": "engine BalanceWindow (models.py:78-87)"
+          }
+        },
+        "balance_threshold_kwh": {
+          "type": "number",
+          "default": 0.0
+        },
+        "balance_miss_cost": {
+          "type": "number",
+          "default": 0.0
+        },
+        "balance_fixed": {
+          "type": "boolean",
+          "default": false
+        },
+        "balance_lift_slots": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "night_targets": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "night_shortfall_cost": {
+          "type": "number",
+          "default": 0.0
+        },
+        "export_value_factor": {
+          "type": "number",
+          "default": 1.0
+        },
+        "import_energy_factor": {
+          "type": "number",
+          "default": 1.0
+        }
+      },
+      "description": "engine Problem (models.py:90-158), field for field. Omitted optional fields take the engine default. A field the engine of a later core version adds is a schema_version bump."
+    },
+    "compass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "display_horizon_hours": {
+          "type": "integer",
+          "default": 24
+        },
+        "display_interval_minutes": {
+          "enum": [
+            15,
+            30,
+            60
+          ],
+          "default": 60
+        },
+        "reference_horizon_hours": {
+          "type": "integer",
+          "default": 24
+        },
+        "probe_kwh": {
+          "type": "number",
+          "default": 1.0
+        },
+        "boost_ceiling": {
+          "type": "number",
+          "default": 0.01
+        },
+        "cheap_percentile": {
+          "type": "number",
+          "default": 25.0
+        },
+        "limit_percentile": {
+          "type": "number",
+          "default": 75.0
+        },
+        "limit_floor": {
+          "type": "number",
+          "default": 0.8
+        },
+        "short_coverage": {
+          "enum": [
+            "absolute_fallback",
+            "unavailable"
+          ],
+          "default": "absolute_fallback"
+        },
+        "probe_time_limit_s": {
+          "type": "number",
+          "default": 2.0
+        },
+        "flexible_load_enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "flexible_load_max_power_kw": {
+          "type": "number",
+          "default": 3.0
+        },
+        "flexible_price_degradation_percent": {
+          "type": "number",
+          "default": 15.0
+        }
+      },
+      "description": "engine CompassSettings (models.py:251-265). All optional."
+    },
+    "solver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "solve_time_limit_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 10.0
+        },
+        "total_time_limit_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 30.0
+        }
+      },
+      "description": "Budgets as HA runtime.compute uses them (runtime.py:1308-1352): solve_released gets min(solve, total) and budget total; consumption probes get what is left minus 1 s."
+    },
+    "tariff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "buy",
+        "sell"
+      ],
+      "properties": {
+        "buy": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "rate"
+              ],
+              "properties": {
+                "mode": {
+                  "const": "fixed"
+                },
+                "rate": {
+                  "type": "number"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "tariff",
+                "rates"
+              ],
+              "properties": {
+                "mode": {
+                  "const": "schedule"
+                },
+                "tariff": {
+                  "type": "string",
+                  "description": "tariff id of core tariffs module (ported from ha-energy-compass sources/tariffs.py, e.g. g11, pge_g12, tauron_g12w, tauron_g13)"
+                },
+                "rates": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "final per-band price per kWh (VAT etc. already applied), keys = band names of the tariff"
+                }
+              }
+            }
+          ]
+        },
+        "sell": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "rate"
+              ],
+              "properties": {
+                "mode": {
+                  "const": "fixed"
+                },
+                "rate": {
+                  "type": "number"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "tariff",
+                "rates"
+              ],
+              "properties": {
+                "mode": {
+                  "const": "schedule"
+                },
+                "tariff": {
+                  "type": "string",
+                  "description": "tariff id of core tariffs module (ported from ha-energy-compass sources/tariffs.py, e.g. g11, pge_g12, tauron_g12w, tauron_g13)"
+                },
+                "rates": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "description": "final per-band price per kWh (VAT etc. already applied), keys = band names of the tariff"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "description": "Tariff profile alternative to per-slot prices (PRD S-002). Core expands it to slots[i].buy_per_kwh/sell_per_kwh in problem.timezone before planning; buy_energy_per_kwh stays as given (default 0)."
+    }
+  }
+}

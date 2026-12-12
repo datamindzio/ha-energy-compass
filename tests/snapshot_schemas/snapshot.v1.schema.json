@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://energycompass.pl/schemas/core/snapshot.v1.json",
+  "title": "Snapshot set (S-003 dump from HA 0.1.49, S-004 fixture)",
+  "description": "One file per planner run. Written by the dump tool in ha-energy-compass (S-003) without depending on core: request = dataclasses.asdict of the engine Problem the runtime passed to solve_released + CompassSettings + budgets; expected = what 0.1.49 returned. Must not contain HA entity ids, tokens, IP addresses or coordinates (the engine Problem has none; the dump writes nothing else).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "captured_at",
+    "source",
+    "request",
+    "expected"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "captured_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 with offset"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "integration",
+        "version",
+        "scipy",
+        "python",
+        "machine"
+      ],
+      "properties": {
+        "integration": {
+          "const": "ha-energy-compass"
+        },
+        "version": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "scipy": {
+          "type": "string"
+        },
+        "python": {
+          "type": "string"
+        },
+        "machine": {
+          "type": "string",
+          "description": "platform.machine(), e.g. aarch64"
+        }
+      }
+    },
+    "category": {
+      "enum": [
+        "negative_prices",
+        "weak_pv",
+        "full_battery",
+        "regular"
+      ],
+      "description": "set by the owner-approved import script in ems (S-003 criterion 5), from the request: negative_prices if any buy/sell < 0; else weak_pv if next-24 h PV ≤ 20% of the best day's sum in the set; else full_battery if SOC0 ≥ 95% of max SOC; else regular. A set matching several gets the first; criterion 4 counts each condition independently."
+    },
+    "request": {
+      "$ref": "https://energycompass.pl/schemas/core/plan-request.v1.json"
+    },
+    "expected": {
+      "$ref": "https://energycompass.pl/schemas/core/plan-result.v1.json"
+    },
+    "elapsed_s": {
+      "type": "number",
+      "description": "wall time of the 0.1.49 solve+probes on the owner's HA"
+    }
+  }
+}
