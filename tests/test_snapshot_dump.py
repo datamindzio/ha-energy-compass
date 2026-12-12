@@ -55,6 +55,15 @@ FILENAME = re.compile(r"^\d{8}T\d{6}Z\.json$")
 VERSION = json.loads((COMPONENT / "manifest.json").read_text())["version"]
 NOW = "2026-09-17T10:00:00+00:00"
 
+# Red-first (T-013 implements the option): until `snapshot_dump` exists the suite is an expected
+# failure, so the PR carrying these tests keeps CI green. The moment the option lands the marker
+# switches itself off and every check is enforced for real; do not remove it by hand.
+pytestmark = pytest.mark.xfail(
+    "snapshot_dump" not in BOOLEANS,
+    reason="S-003 snapshot_dump option not implemented yet (T-013)",
+    strict=False,
+)
+
 # Values that must never reach a dump (c3).
 LAT, LON = 52.229676, 21.012229
 IP_INTERNAL = "192.168.1.50"
