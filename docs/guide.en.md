@@ -846,7 +846,7 @@ The main menu of Setup, Configure and Reconfigure starts with the common groups 
 Sources, Battery, Hardware capabilities, Battery SOC source (with a battery), Tariffs, Load forecasting and
 Notification preferences. **Show expert
 settings** adds the four expert groups, **Planning**, **Consumption outlook**, **Performance and
-input quality** and **Presentation**, and **Numeric helper bindings**; **Hide expert settings** hides
+input quality** and **Presentation** (which also holds the opt-in [snapshot dump](#snapshot-dump-diagnostics)), and **Numeric helper bindings**; **Hide expert settings** hides
 them again. The view is per flow and is not stored. Hidden settings keep their values and keep
 working. A script that drives the options flow over REST must post `show_expert` before it selects a
 hidden group, otherwise Home Assistant rejects the step.
@@ -3169,6 +3169,20 @@ and expect a small constant error where the band differs); a stretch shorter tha
 a year with empty months; the settlement period is the calendar month; a seller that bills a longer
 period nets across its months, which the tool does not model; energy is valued per hour; the result is only as good as the forecast
 series you give it.
+
+### Snapshot dump (diagnostics)
+
+**Write planner snapshots (diagnostics)** (`snapshot_dump`, group **Presentation**, default off) writes
+one JSON file per plan calculation to `energy_compass_snapshots/` in the Home Assistant config folder,
+named by the UTC time of the calculation (`20260917T100000Z.json`). Each file holds what the planner was
+given (the problem as handed to the solver, the consumption settings and the solver time budgets) and what
+it returned (the plan, the flows of every interval, the marginal cost MC(t) and the level of every
+interval), plus the integration version, SciPy and Python versions and the machine type. It
+contains no entity names, tokens, addresses or home coordinates. Files are never deleted, rotated or
+uploaded: collect them and delete them yourself, and turn the option off when you are done. With the
+option off nothing is written and the plan is identical. A failed write (a full disk, a read-only
+folder) is logged as a warning naming the snapshot dump and never changes the plan or any entity. The
+files are the input for replaying the planner without Home Assistant.
 
 ## Reason code reference
 

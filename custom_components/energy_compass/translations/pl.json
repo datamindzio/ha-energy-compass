@@ -291,7 +291,8 @@
           "boost_color": "Kolor BOOST",
           "cheap_color": "Kolor CHEAP",
           "normal_color": "Kolor NORMAL",
-          "limit_color": "Kolor LIMIT"
+          "limit_color": "Kolor LIMIT",
+          "snapshot_dump": "Zapisuj zrzuty planera (diagnostyka)"
         },
         "description": "Zmień wartości stałe lub użyj edytora pomocników. {detail}"
       },
@@ -881,9 +882,13 @@
           "boost_color": "Kolor BOOST",
           "cheap_color": "Kolor CHEAP",
           "normal_color": "Kolor NORMAL",
-          "limit_color": "Kolor LIMIT"
+          "limit_color": "Kolor LIMIT",
+          "snapshot_dump": "Zapisuj zrzuty planera (diagnostyka)"
         },
-        "description": "Zmień wartości stałe lub użyj edytora pomocników. {detail}"
+        "description": "Zmień wartości stałe lub użyj edytora pomocników. {detail}",
+        "data_description": {
+          "snapshot_dump": "Domyślnie wyłączone. Po włączeniu każde przeliczenie planu zapisuje jeden zanonimizowany plik JSON (wejście planera, ustawienia, plan, MC(t) i poziomy; bez nazw encji, tokenów, adresów i współrzędnych) w katalogu energy_compass_snapshots/ w folderze konfiguracji Home Assistanta. Pliki nie są usuwane ani wysyłane: zbierz je i usuń samodzielnie. Błąd zapisu trafia do logu jako ostrzeżenie i nie wpływa na plan."
+        }
       },
       "notifications": {
         "title": "Ustawienia powiadomień",

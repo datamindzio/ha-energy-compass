@@ -68,6 +68,7 @@ from .settings import (
     validate_configuration,
 )
 from .settlement import resolve_settlement
+from .snapshot_dump import dump_snapshot
 from .soc_estimator_config import ESTIMATE_KEY, balance_lead_minutes
 from .sources.battery import SocSettings, validate_soc
 from .sources.bindings import (
@@ -1296,6 +1297,7 @@ def compute(
     now: datetime,
     *,
     atlas_solve_builder=None,
+    snapshot_dir: str | None = None,
     **history,
 ) -> dict:
     """Use one snapshot and a single deadline for dispatch and consumption probes.
@@ -1310,6 +1312,10 @@ def compute(
     beside the result under `"atlas_solve_payload"` (present only when
     `atlas_solve_builder` is set, so the key set is unchanged when Atlas is
     off); it is never a published entity attribute.
+
+    `snapshot_dir`, with the setting `snapshot_dump` on, is the folder where one anonymised
+    snapshot of this run is written once the result is final (S-003); a failed write is
+    a warning and never touches the result.
     """
     started = perf_counter()
     problem, values, quality = build_problem(config, states, now, **history)
@@ -1563,4 +1569,16 @@ def compute(
     }
     if atlas_solve_builder is not None:
         result["atlas_solve_payload"] = atlas_payload
+    if values.get("snapshot_dump") and snapshot_dir:
+        dump_snapshot(
+            snapshot_dir,
+            now,
+            given=read,
+            solved=problem,
+            plan=plan,
+            compass=compass,
+            opportunities=analysis.opportunities,
+            values=values,
+            elapsed_s=perf_counter() - started,
+        )
     return result

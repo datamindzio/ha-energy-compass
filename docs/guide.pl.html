@@ -1332,7 +1332,7 @@ automatycznie; obowiązuje powyższe ograniczenie trybu Capacity.</p>
 Instalacja, Źródła danych, Bateria, Możliwości sprzętu, Źródło SOC baterii (przy włączonej baterii), Taryfy,
 Prognoza zużycia i Ustawienia powiadomień.
 <strong>Pokaż ustawienia eksperckie</strong> dodaje cztery grupy eksperckie, <strong>Planowanie</strong>, <strong>Prognoza kosztu
-zużycia</strong>, <strong>Wydajność i jakość danych</strong> i <strong>Prezentacja</strong>, oraz <strong>Pomocniki liczbowe</strong>; <strong>Ukryj
+zużycia</strong>, <strong>Wydajność i jakość danych</strong> i <strong>Prezentacja</strong> (zawiera też opcjonalny <a href="#zrzut-planera-diagnostyka">zrzut planera</a>), oraz <strong>Pomocniki liczbowe</strong>; <strong>Ukryj
 ustawienia eksperckie</strong> chowa je z powrotem. Widok dotyczy jednego przepływu i nie jest zapisywany.
 Ukryte ustawienia zachowują wartości i dalej działają. Skrypt sterujący przepływem opcji przez REST
 musi wysłać <code>show_expert</code> przed wybraniem ukrytej grupy, inaczej Home Assistant odrzuci krok.</p>
@@ -4731,6 +4731,17 @@ niewielkim stałym błędem tam, gdzie pasmo jest inne); odcinek krótszy niż r
 pustymi miesiącami; okresem rozliczeniowym jest miesiąc kalendarzowy; sprzedawca rozliczający
 dłuższy okres netuje między jego miesiącami, czego narzędzie nie modeluje; energia jest wyceniana godzinowo; wynik jest tak dobry,
 jak podany szereg prognoz.</p>
+<h3 id="zrzut-planera-diagnostyka">Zrzut planera (diagnostyka)</h3>
+<p><strong>Zapisuj zrzuty planera (diagnostyka)</strong> (<code>snapshot_dump</code>, grupa <strong>Prezentacja</strong>, domyślnie wyłączone) zapisuje
+jeden plik JSON na każde przeliczenie planu w katalogu <code>energy_compass_snapshots/</code> w folderze konfiguracji
+Home Assistanta, nazwany czasem UTC przeliczenia (<code>20260917T100000Z.json</code>). Plik zawiera to, co dostał
+planer (zadanie przekazane solverowi, ustawienia zużycia i limity czasu solvera) i to, co zwrócił (plan,
+przepływy każdego przedziału, koszt krańcowy MC(t) i poziom każdego przedziału), a także wersję integracji,
+wersje SciPy i Pythona oraz typ maszyny. Nie zawiera nazw encji, tokenów, adresów ani współrzędnych domu.
+Pliki nie są usuwane, rotowane ani wysyłane: zbierz je i usuń samodzielnie, a po zakończeniu wyłącz opcję.
+Przy wyłączonej opcji nic nie jest zapisywane, a plan jest identyczny. Błąd zapisu (pełny dysk, folder
+tylko do odczytu) trafia do logu jako ostrzeżenie o zrzucie planera i nigdy nie zmienia planu ani encji.
+Pliki są wejściem do odtwarzania planera bez Home Assistanta.</p>
 <h2 id="słownik-kodów-powodów">Słownik kodów powodów</h2>
 <h3 id="powody-pokrycia--jakości-atrybuty-reason-reasons">Powody pokrycia / jakości (atrybuty <code>reason</code>, <code>reasons</code>)</h3>
 <section class="table-scroll"><table>

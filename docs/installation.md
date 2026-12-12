@@ -123,6 +123,10 @@ partially-applied write on Home Assistant start. A manual change to the strategy
 and blocks the economic rules until the next successful scheduled run; the alert rule and the daily
 scheduled run are never blocked by it. See [the full rule and price contract](model.md#dispatch-strategies).
 
+## Snapshot dump (diagnostics)
+
+Off by default. To record planner runs for offline replay, open **Settings → Devices & services → Energy Compass → Configure → Show expert settings → Presentation** and switch **Write planner snapshots (diagnostics)** on. From then on every plan calculation writes one JSON file to `energy_compass_snapshots/` in the Home Assistant config folder (next to `configuration.yaml`), named by its UTC time. The files hold the planner input, settings, plan, MC(t) and levels, and no entity names, tokens, addresses or home coordinates. Nothing deletes them: copy the folder out after a few days, delete it and switch the option off. A write failure is only a warning in the log. See [Snapshot dump](guide.en.md#snapshot-dump-diagnostics).
+
 ## Deye inverter controller
 
 The optional controller executes the plan on a Deye hybrid inverter through the [Solarman integration](https://github.com/davidrapan/ha-solarman). **When it is enabled, Energy Compass writes inverter settings** (battery currents and the six TOU programs); it is off by default. Read [how it behaves](guide.en.md#deye-inverter-controller-solarman) first, and check [Supported hardware](guide.en.md#supported-hardware): verified are the Deye `SG0*HP3` high-voltage hybrid inverters (reported as "HV 3-Phase Hybrid Inverter", protocol 1.4) with a 400–610 V pack; 48 V models are not supported yet.

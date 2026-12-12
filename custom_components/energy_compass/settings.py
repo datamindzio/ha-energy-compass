@@ -158,6 +158,7 @@ BOOLEANS = {
     "allow_fallback": ("forecast", False),
     "expose_costs": ("presentation", True),
     "expose_windows": ("presentation", True),
+    "snapshot_dump": ("presentation", False),
     "flexible_load_enabled": ("compass", True),
     "notify_enabled": ("notifications", False),
     "autonomy_reserve": ("planning", False),
