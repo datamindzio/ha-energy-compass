@@ -863,7 +863,7 @@ Menu główne Konfiguracji, Konfiguruj i Rekonfiguruj zaczyna się tylko od grup
 Instalacja, Źródła danych, Bateria, Możliwości sprzętu, Źródło SOC baterii (przy włączonej baterii), Taryfy,
 Prognoza zużycia i Ustawienia powiadomień.
 **Pokaż ustawienia eksperckie** dodaje cztery grupy eksperckie, **Planowanie**, **Prognoza kosztu
-zużycia**, **Wydajność i jakość danych** i **Prezentacja**, oraz **Pomocniki liczbowe**; **Ukryj
+zużycia**, **Wydajność i jakość danych** i **Prezentacja** (zawiera też opcjonalny [zrzut planera](#zrzut-planera-diagnostyka)), oraz **Pomocniki liczbowe**; **Ukryj
 ustawienia eksperckie** chowa je z powrotem. Widok dotyczy jednego przepływu i nie jest zapisywany.
 Ukryte ustawienia zachowują wartości i dalej działają. Skrypt sterujący przepływem opcji przez REST
 musi wysłać `show_expert` przed wybraniem ukrytej grupy, inaczej Home Assistant odrzuci krok.
@@ -3217,6 +3217,19 @@ niewielkim stałym błędem tam, gdzie pasmo jest inne); odcinek krótszy niż r
 pustymi miesiącami; okresem rozliczeniowym jest miesiąc kalendarzowy; sprzedawca rozliczający
 dłuższy okres netuje między jego miesiącami, czego narzędzie nie modeluje; energia jest wyceniana godzinowo; wynik jest tak dobry,
 jak podany szereg prognoz.
+
+### Zrzut planera (diagnostyka)
+
+**Zapisuj zrzuty planera (diagnostyka)** (`snapshot_dump`, grupa **Prezentacja**, domyślnie wyłączone) zapisuje
+jeden plik JSON na każde przeliczenie planu w katalogu `energy_compass_snapshots/` w folderze konfiguracji
+Home Assistanta, nazwany czasem UTC przeliczenia (`20260917T100000Z.json`). Plik zawiera to, co dostał
+planer (zadanie przekazane solverowi, ustawienia zużycia i limity czasu solvera) i to, co zwrócił (plan,
+przepływy każdego przedziału, koszt krańcowy MC(t) i poziom każdego przedziału), a także wersję integracji,
+wersje SciPy i Pythona oraz typ maszyny. Nie zawiera nazw encji, tokenów, adresów ani współrzędnych domu.
+Pliki nie są usuwane, rotowane ani wysyłane: zbierz je i usuń samodzielnie, a po zakończeniu wyłącz opcję.
+Przy wyłączonej opcji nic nie jest zapisywane, a plan jest identyczny. Błąd zapisu (pełny dysk, folder
+tylko do odczytu) trafia do logu jako ostrzeżenie o zrzucie planera i nigdy nie zmienia planu ani encji.
+Pliki są wejściem do odtwarzania planera bez Home Assistanta.
 
 ## Słownik kodów powodów
 

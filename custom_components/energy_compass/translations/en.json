@@ -291,7 +291,8 @@
           "boost_color": "Boost color",
           "cheap_color": "Cheap color",
           "normal_color": "Normal color",
-          "limit_color": "Limit color"
+          "limit_color": "Limit color",
+          "snapshot_dump": "Write planner snapshots (diagnostics)"
         },
         "description": "Edit fixed values or use the numeric helper editor. {detail}"
       },
@@ -881,9 +882,13 @@
           "boost_color": "Boost color",
           "cheap_color": "Cheap color",
           "normal_color": "Normal color",
-          "limit_color": "Limit color"
+          "limit_color": "Limit color",
+          "snapshot_dump": "Write planner snapshots (diagnostics)"
         },
-        "description": "Edit fixed values or use the numeric helper editor. {detail}"
+        "description": "Edit fixed values or use the numeric helper editor. {detail}",
+        "data_description": {
+          "snapshot_dump": "Off by default. When on, every plan calculation writes one anonymised JSON file (planner input, settings, plan, MC(t) and levels; no entity names, tokens, addresses or coordinates) to energy_compass_snapshots/ in the Home Assistant config folder. Files are never deleted or uploaded: collect and delete them yourself. A write failure is logged as a warning and does not affect the plan."
+        }
       },
       "notifications": {
         "title": "Notification preferences",

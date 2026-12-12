@@ -76,6 +76,7 @@ from .settings import (
     night_window,
     stamp_night_off,
 )
+from .snapshot_dump import DIRNAME as SNAPSHOT_DIRNAME
 from .soc_estimator_config import ESTIMATE_KEY, counter_mode
 from .soc_estimator_config import entity_ids as estimator_entity_ids
 from .soc_estimator_ha import SocEstimator
@@ -1247,6 +1248,7 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
                             deepcopy(config),
                             states,
                             now,
+                            snapshot_dir=self.hass.config.path(SNAPSHOT_DIRNAME),
                             atlas_solve_builder=(
                                 self.atlas.solve_builder
                                 if self.atlas and self.atlas.sink

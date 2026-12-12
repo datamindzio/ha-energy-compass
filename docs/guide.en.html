@@ -1315,7 +1315,7 @@ automatically; the Capacity-mode restriction above applies.</p>
 Sources, Battery, Hardware capabilities, Battery SOC source (with a battery), Tariffs, Load forecasting and
 Notification preferences. <strong>Show expert
 settings</strong> adds the four expert groups, <strong>Planning</strong>, <strong>Consumption outlook</strong>, <strong>Performance and
-input quality</strong> and <strong>Presentation</strong>, and <strong>Numeric helper bindings</strong>; <strong>Hide expert settings</strong> hides
+input quality</strong> and <strong>Presentation</strong> (which also holds the opt-in <a href="#snapshot-dump-diagnostics">snapshot dump</a>), and <strong>Numeric helper bindings</strong>; <strong>Hide expert settings</strong> hides
 them again. The view is per flow and is not stored. Hidden settings keep their values and keep
 working. A script that drives the options flow over REST must post <code>show_expert</code> before it selects a
 hidden group, otherwise Home Assistant rejects the step.</p>
@@ -4683,6 +4683,18 @@ and expect a small constant error where the band differs); a stretch shorter tha
 a year with empty months; the settlement period is the calendar month; a seller that bills a longer
 period nets across its months, which the tool does not model; energy is valued per hour; the result is only as good as the forecast
 series you give it.</p>
+<h3 id="snapshot-dump-diagnostics">Snapshot dump (diagnostics)</h3>
+<p><strong>Write planner snapshots (diagnostics)</strong> (<code>snapshot_dump</code>, group <strong>Presentation</strong>, default off) writes
+one JSON file per plan calculation to <code>energy_compass_snapshots/</code> in the Home Assistant config folder,
+named by the UTC time of the calculation (<code>20260917T100000Z.json</code>). Each file holds what the planner was
+given (the problem as handed to the solver, the consumption settings and the solver time budgets) and what
+it returned (the plan, the flows of every interval, the marginal cost MC(t) and the level of every
+interval), plus the integration version, SciPy and Python versions and the machine type. It
+contains no entity names, tokens, addresses or home coordinates. Files are never deleted, rotated or
+uploaded: collect them and delete them yourself, and turn the option off when you are done. With the
+option off nothing is written and the plan is identical. A failed write (a full disk, a read-only
+folder) is logged as a warning naming the snapshot dump and never changes the plan or any entity. The
+files are the input for replaying the planner without Home Assistant.</p>
 <h2 id="reason-code-reference">Reason code reference</h2>
 <h3 id="coverage--quality-reasons-reason-reasons-attributes">Coverage / quality reasons (<code>reason</code>, <code>reasons</code> attributes)</h3>
 <section class="table-scroll"><table>
