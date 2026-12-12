@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://energycompass.pl/schemas/core/plan-result.v1.json",
+  "title": "energy-compass-core plan result, schema version 1",
+  "description": "Output of energy_compass_core.plan, serialized by energy_compass_core.dump_result. slots[i] corresponds to the solved problem's slots[i] (same count as the request). opportunities are at compass.display_interval_minutes granularity (= per slot when it equals the slot length, 15 min in the 48 h case).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "core_version",
+    "engine_source",
+    "rung",
+    "plan",
+    "slots",
+    "opportunities"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "core_version": {
+      "type": "string"
+    },
+    "engine_source": {
+      "type": "string",
+      "description": "`ha-energy-compass 0.1.49 (9db4ccd)` — provenance of the extracted engine"
+    },
+    "rung": {
+      "enum": [
+        "as_is",
+        "reserve_fallback",
+        "uncommitted_fallback"
+      ],
+      "description": "which solve_released rung produced the plan (optimize.py:679-720)"
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "objective",
+        "grid_cost",
+        "wear_cost",
+        "terminal_credit",
+        "new_export_episodes",
+        "export_episode_reserve",
+        "new_grid_charge_episodes",
+        "grid_charge_episode_reserve",
+        "autonomy_shortfall_kwh",
+        "cap_violation_kwh",
+        "peak_import_kw",
+        "balance_start",
+        "balance_missed",
+        "peak_reserve_shortfall_kwh",
+        "time_limited",
+        "mip_gap",
+        "carried_bridges",
+        "released_holds"
+      ],
+      "properties": {
+        "objective": {
+          "type": "number"
+        },
+        "grid_cost": {
+          "type": "number"
+        },
+        "wear_cost": {
+          "type": "number"
+        },
+        "terminal_credit": {
+          "type": "number"
+        },
+        "new_export_episodes": {
+          "type": "integer"
+        },
+        "export_episode_reserve": {
+          "type": "number"
+        },
+        "new_grid_charge_episodes": {
+          "type": "integer"
+        },
+        "grid_charge_episode_reserve": {
+          "type": "number"
+        },
+        "autonomy_shortfall_kwh": {
+          "type": "number"
+        },
+        "cap_violation_kwh": {
+          "type": "number"
+        },
+        "peak_import_kw": {
+          "type": "number"
+        },
+        "balance_start": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "balance_missed": {
+          "type": "boolean"
+        },
+        "peak_reserve_shortfall_kwh": {
+          "type": "number"
+        },
+        "time_limited": {
+          "type": "boolean"
+        },
+        "mip_gap": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "carried_bridges": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "released_holds": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "description": "engine Plan (models.py:173-197) without `flows` (they are in result.slots)"
+    },
+    "slots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start",
+          "end",
+          "flow"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 with offset"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 with offset"
+          },
+          "flow": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "grid_import_kwh",
+              "grid_export_kwh",
+              "charge_kwh",
+              "discharge_kwh",
+              "curtail_kwh",
+              "end_soc_kwh",
+              "battery_mode",
+              "dispatch_mode"
+            ],
+            "properties": {
+              "grid_import_kwh": {
+                "type": "number"
+              },
+              "grid_export_kwh": {
+                "type": "number"
+              },
+              "charge_kwh": {
+                "type": "number"
+              },
+              "discharge_kwh": {
+                "type": "number"
+              },
+              "curtail_kwh": {
+                "type": "number"
+              },
+              "end_soc_kwh": {
+                "type": "number"
+              },
+              "battery_mode": {
+                "enum": [
+                  "charge",
+                  "discharge",
+                  null
+                ]
+              },
+              "dispatch_mode": {
+                "enum": [
+                  "CHARGE_GRID",
+                  "CHARGE_PV",
+                  "SELF_CONSUME",
+                  "DISCHARGE_GRID",
+                  "HOLD",
+                  "CURTAIL",
+                  null
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "opportunities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start",
+          "end",
+          "mc_per_kwh",
+          "level"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 with offset"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 with offset"
+          },
+          "mc_per_kwh": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "MC(t): engine Opportunity.cost_per_kwh (consumption.py:380-422); null when unknown"
+          },
+          "level": {
+            "enum": [
+              "BOOST",
+              "CHEAP",
+              "NORMAL",
+              "LIMIT",
+              null
+            ],
+            "description": "compass level (consumption.py:309-317); null when mc_per_kwh is null"
+          }
+        }
+      }
+    }
+  }
+}
