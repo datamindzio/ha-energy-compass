@@ -17,6 +17,9 @@ Pierwszy raz z Energy Compass? [Zainstaluj go przez HACS i skonfiguruj](https://
 
 Żeby plan wykonywał się na falowniku, zobacz [listę EMS](https://energycompass.pl/ems?z=ha): EMS (system zarządzania energią) to urządzenie, które wykonuje plan na falowniku za Ciebie, w planowanej cenie 249 zł.
 
+> **Silnik legacy, bez rozwoju.** Lokalny silnik planowania opisany w tym przewodniku ma status
+> legacy. Działa tak, jak tu opisano; zob. [Przejście na 1.0](#migrating-to-1-0).
+
 ## Spis treści
 
 1. [Instalacja](#instalacja)
@@ -34,7 +37,8 @@ Pierwszy raz z Energy Compass? [Zainstaluj go przez HACS i skonfiguruj](https://
 13. [Sterownik falownika Deye (Solarman)](#sterownik-falownika-deye-solarman)
 14. [Energy Atlas (opcjonalnie)](#energy-atlas-opcjonalnie)
 15. [Narzędzie replay (offline)](#narzędzie-replay-offline)
-16. [Słownik kodów powodów](#słownik-kodów-powodów)
+16. [Przejście na 1.0](#migrating-to-1-0)
+17. [Słownik kodów powodów](#słownik-kodów-powodów)
 
 ## Instalacja
 
@@ -3230,6 +3234,38 @@ Pliki nie są usuwane, rotowane ani wysyłane: zbierz je i usuń samodzielnie, a
 Przy wyłączonej opcji nic nie jest zapisywane, a plan jest identyczny. Błąd zapisu (pełny dysk, folder
 tylko do odczytu) trafia do logu jako ostrzeżenie o zrzucie planera i nigdy nie zmienia planu ani encji.
 Pliki są wejściem do odtwarzania planera bez Home Assistanta.
+
+<a id="migrating-to-1-0"></a>
+
+## Przejście na 1.0
+
+**Lokalny silnik planowania 0.1.x ma status legacy i nie będzie dalej rozwijany.** W działającej
+instalacji nic się nie zmienia: nadal planuje lokalnie, bez konta, i nie ma daty wygaśnięcia.
+Opublikowany kod pozostaje na licencji Apache-2.0.
+
+Wersja 1.0 ma być **cienkim klientem**: czyta te same źródła w Home Assistant i wysyła je do API
+planowania, zamiast liczyć plan w Home Assistant. Od 1.0 nowy plan wymaga:
+
+- połączenia z API — internetu dla usługi w chmurze albo własnej sieci dla lokalnego urządzenia EMS
+  (zob. [listę EMS](https://energycompass.pl/ems?z=ha));
+- klucza dostępu do tego API, wpisanego w Home Assistant.
+
+Wersja 1.0 nie ma jeszcze daty wydania. Dokładne kroki aktualizacji pojawią się razem z nią.
+
+| Co działa bez połączenia | 0.1.x (legacy) | 1.0, chmura | 1.0, lokalne urządzenie EMS |
+|---|---|---|---|
+| Nowy plan | tak | nie — potrzebny internet i klucz | tak, w sieci lokalnej |
+| Ostatni plan do końca jego pokrycia | tak | tak | tak |
+| Sterownik Deye wykonujący plan | tak | dopóki plan jest ważny | tak |
+
+Ceny i prognozy ze źródeł internetowych wymagają internetu w każdej wersji.
+
+**Pozostanie przy 0.1.x.** Nie instaluj aktualizacji 1.0, gdy HACS ją zaproponuje. Żeby wrócić po
+instalacji, otwórz Energy Compass w HACS i przez **Redownload** wybierz wersję 0.1.x; te wydania
+zostają na liście.
+
+Dopóki integracja jest zainstalowana, Home Assistant pokazuje o tym jedno powiadomienie w
+**Ustawienia → Naprawy**. **Zignoruj** ukrywa je na stałe.
 
 ## Słownik kodów powodów
 

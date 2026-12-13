@@ -15,6 +15,7 @@ from .notifications_ha import (
 from .settings import (
     BALANCE_DIRECTION_ISSUE,
     DOMAIN,
+    ENGINE_LEGACY_ISSUE,
     default_configuration,
     explicit_strategy_fields,
 )
@@ -29,6 +30,28 @@ PLATFORMS = [
 # hassfest requires CONFIG_SCHEMA once a domain defines async_setup; this integration is
 # config-entry only (no YAML), same rule as e.g. `config_entry_only_config_schema` users.
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+GUIDE_URL = "https://github.com/datamindzio/ha-energy-compass/blob/main/docs/guide"
+
+
+def _raise_legacy_notice(hass) -> None:
+    """One dismissible notice per installation: the local engine is legacy.
+
+    The issue is never deleted on unload or restart, which would forget that the
+    user ignored it.
+    """
+    from homeassistant.helpers import issue_registry as ir
+
+    language = "pl" if hass.config.language == "pl" else "en"
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        ENGINE_LEGACY_ISSUE,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ENGINE_LEGACY_ISSUE,
+        learn_more_url=f"{GUIDE_URL}.{language}.md#migrating-to-1-0",
+    )
 
 
 async def async_setup(hass, config) -> bool:
@@ -86,6 +109,7 @@ async def async_setup_entry(hass, entry) -> bool:
             await coordinator.atlas.async_stop()
         await coordinator.async_stop()
         raise
+    _raise_legacy_notice(hass)
     return True
 
 
@@ -120,6 +144,12 @@ async def async_remove_entry(hass, entry) -> None:
     ir.async_delete_issue(
         hass, DOMAIN, BALANCE_DIRECTION_ISSUE.format(entry_id=entry.entry_id)
     )
+    # The removed entry is still listed while this runs.
+    if all(
+        other.entry_id == entry.entry_id
+        for other in hass.config_entries.async_entries(DOMAIN)
+    ):
+        ir.async_delete_issue(hass, DOMAIN, ENGINE_LEGACY_ISSUE)
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.controller").async_remove()
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.balance_top").async_remove()
     await Store(

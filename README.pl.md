@@ -7,6 +7,8 @@
   <img src="custom_components/energy_compass/brand/icon@2x.png" alt="Logo Energy Compass" width="160" height="160">
 </picture>
 
+> **Silnik legacy, bez rozwoju.** Lokalny silnik planowania Energy Compass 0.1.x ma status legacy: nie dostanie nowych funkcji, strategii ani zmian w solverze. Planuje lokalnie jak dotąd, bez konta, a opublikowany kod pozostaje na licencji [Apache-2.0](LICENSE). Wersja 1.0 będzie zamiast tego układać plan przez API w internecie — **użytkownicy HACS**, przed tą aktualizacją przeczytajcie [Przejście na 1.0](docs/guide.pl.md#migrating-to-1-0).
+
 Energy Compass to doradcza integracja Home Assistant. Szacuje koszt krańcowy jednej kWh więcej zużycia domowego względem zoptymalizowanego planu pracy baterii i sieci, klasyfikuje najbliższe zużycie jako `BOOST`, `CHEAP`, `NORMAL` lub `LIMIT` i udostępnia nadchodzące okna jako natywne encje. Wysyła powiadomienia tylko po ich włączeniu, a ustawienia falownika zapisuje tylko po włączeniu opcjonalnego sterownika Deye (domyślnie wyłączony), przez integrację Solarman.
 
 Pierwszy raz z Energy Compass? [Zainstaluj go przez HACS i skonfiguruj](https://energycompass.pl/home-assistant?z=ha) w kilka minut.

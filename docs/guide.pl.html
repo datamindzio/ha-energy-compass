@@ -145,6 +145,7 @@
         <li><a href="#sterownik-falownika-deye-solarman">Sterownik falownika Deye (Solarman)</a></li>
         <li><a href="#energy-atlas-opcjonalnie">Energy Atlas (opcjonalnie)</a></li>
         <li><a href="#narzędzie-replay-offline">Narzędzie replay (offline)</a></li>
+        <li><a href="#przejście-na-10">Przejście na 1.0</a></li>
         <li><a href="#słownik-kodów-powodów">Słownik kodów powodów</a></li>
       </ul>
     </nav>
@@ -164,6 +165,10 @@ wyłączony), i robi to przez integrację Solarman; inne sterowniki same decyduj
 Zob. <a href="#sterownik-falownika-deye-solarman">Sterownik falownika Deye</a>.</p>
 <p>Pierwszy raz z Energy Compass? <a href="https://energycompass.pl/home-assistant?z=ha">Zainstaluj go przez HACS i skonfiguruj</a> w kilka minut.</p>
 <p>Żeby plan wykonywał się na falowniku, zobacz <a href="https://energycompass.pl/ems?z=ha">listę EMS</a>: EMS (system zarządzania energią) to urządzenie, które wykonuje plan na falowniku za Ciebie, w planowanej cenie 249 zł.</p>
+<blockquote>
+<p><strong>Silnik legacy, bez rozwoju.</strong> Lokalny silnik planowania opisany w tym przewodniku ma status
+legacy. Działa tak, jak tu opisano; zob. <a href="#migrating-to-1-0">Przejście na 1.0</a>.</p>
+</blockquote>
 <h2 id="spis-treści">Spis treści</h2>
 <ol>
 <li><a href="#instalacja">Instalacja</a></li>
@@ -181,6 +186,7 @@ Zob. <a href="#sterownik-falownika-deye-solarman">Sterownik falownika Deye</a>.<
 <li><a href="#sterownik-falownika-deye-solarman">Sterownik falownika Deye (Solarman)</a></li>
 <li><a href="#energy-atlas-opcjonalnie">Energy Atlas (opcjonalnie)</a></li>
 <li><a href="#narzędzie-replay-offline">Narzędzie replay (offline)</a></li>
+<li><a href="#migrating-to-1-0">Przejście na 1.0</a></li>
 <li><a href="#słownik-kodów-powodów">Słownik kodów powodów</a></li>
 </ol>
 <h2 id="instalacja">Instalacja</h2>
@@ -4742,6 +4748,55 @@ Pliki nie są usuwane, rotowane ani wysyłane: zbierz je i usuń samodzielnie, a
 Przy wyłączonej opcji nic nie jest zapisywane, a plan jest identyczny. Błąd zapisu (pełny dysk, folder
 tylko do odczytu) trafia do logu jako ostrzeżenie o zrzucie planera i nigdy nie zmienia planu ani encji.
 Pliki są wejściem do odtwarzania planera bez Home Assistanta.</p>
+<p><a id="migrating-to-1-0"></a></p>
+<h2 id="przejście-na-10">Przejście na 1.0</h2>
+<p><strong>Lokalny silnik planowania 0.1.x ma status legacy i nie będzie dalej rozwijany.</strong> W działającej
+instalacji nic się nie zmienia: nadal planuje lokalnie, bez konta, i nie ma daty wygaśnięcia.
+Opublikowany kod pozostaje na licencji Apache-2.0.</p>
+<p>Wersja 1.0 ma być <strong>cienkim klientem</strong>: czyta te same źródła w Home Assistant i wysyła je do API
+planowania, zamiast liczyć plan w Home Assistant. Od 1.0 nowy plan wymaga:</p>
+<ul>
+<li>połączenia z API — internetu dla usługi w chmurze albo własnej sieci dla lokalnego urządzenia EMS
+  (zob. <a href="https://energycompass.pl/ems?z=ha">listę EMS</a>);</li>
+<li>klucza dostępu do tego API, wpisanego w Home Assistant.</li>
+</ul>
+<p>Wersja 1.0 nie ma jeszcze daty wydania. Dokładne kroki aktualizacji pojawią się razem z nią.</p>
+<section class="table-scroll"><table>
+<thead>
+<tr>
+<th>Co działa bez połączenia</th>
+<th>0.1.x (legacy)</th>
+<th>1.0, chmura</th>
+<th>1.0, lokalne urządzenie EMS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nowy plan</td>
+<td>tak</td>
+<td>nie — potrzebny internet i klucz</td>
+<td>tak, w sieci lokalnej</td>
+</tr>
+<tr>
+<td>Ostatni plan do końca jego pokrycia</td>
+<td>tak</td>
+<td>tak</td>
+<td>tak</td>
+</tr>
+<tr>
+<td>Sterownik Deye wykonujący plan</td>
+<td>tak</td>
+<td>dopóki plan jest ważny</td>
+<td>tak</td>
+</tr>
+</tbody>
+</table></section>
+<p>Ceny i prognozy ze źródeł internetowych wymagają internetu w każdej wersji.</p>
+<p><strong>Pozostanie przy 0.1.x.</strong> Nie instaluj aktualizacji 1.0, gdy HACS ją zaproponuje. Żeby wrócić po
+instalacji, otwórz Energy Compass w HACS i przez <strong>Redownload</strong> wybierz wersję 0.1.x; te wydania
+zostają na liście.</p>
+<p>Dopóki integracja jest zainstalowana, Home Assistant pokazuje o tym jedno powiadomienie w
+<strong>Ustawienia → Naprawy</strong>. <strong>Zignoruj</strong> ukrywa je na stałe.</p>
 <h2 id="słownik-kodów-powodów">Słownik kodów powodów</h2>
 <h3 id="powody-pokrycia--jakości-atrybuty-reason-reasons">Powody pokrycia / jakości (atrybuty <code>reason</code>, <code>reasons</code>)</h3>
 <section class="table-scroll"><table>
