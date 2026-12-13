@@ -7,6 +7,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.energy_compass.balance_evidence import (
+    DISCHARGE_CURRENT_A,
+    TAPER_CURRENT_A,
     balance_row_active,
     balance_run_end,
     follow_top,
@@ -172,6 +174,67 @@ def test_a_recharge_pulse_after_the_cut_off_keeps_counting():
     pulse = (True, 548.0, False, False)
     state, _ = _follow(CUT_OFF + [RESTING, pulse] * 35)
     assert state["last_completed_at"] is not None
+
+
+# T-135, the live site, 12-09 to 12-13: the top is `balance_top_voltage` 552.
+LIVE_TOP = 552.0
+# The inverter holds its 55.2 V ceiling and pulses: the current never stays at or
+# under the taper threshold for two minutes.
+PULSES = [(552.0, -12.0), (556.0, -0.5), (558.0, -8.0), (553.0, -3.0), (552.0, -1.0)]
+
+
+def _live(volts, amps):
+    """A reading of the live site; a negative current charges the pack."""
+    discharging = amps > DISCHARGE_CURRENT_A
+    return True, volts, discharging, not discharging and amps >= -TAPER_CURRENT_A
+
+
+def _night(at_the_top, after):
+    """The minutes at the ceiling, then `after` as (volts, amps), a minute apart."""
+    state, latch = empty_state(), None
+    samples = [PULSES[minute % len(PULSES)] for minute in range(at_the_top)] + after
+    for minute, sample in enumerate(samples):
+        reading, latch = follow_top(
+            latch, _at(minute), *_live(*sample), LIVE_TOP, GAP, max_plan_gap=PLAN_GAP
+        )
+        state = observe(state, reading, _at(minute), SETTINGS)
+    return state, latch
+
+
+REST = [(551.8, -0.4), (551.4, 0.0), (551.2, 0.3)] * 25
+
+
+# Minutes from the first to the last reading at the top, both included.
+NIGHTS = {"12-09": 18, "12-10": 16, "12-11": 17, "12-12": 16, "12-13": 17}
+
+
+@pytest.mark.parametrize("night", NIGHTS)
+def test_a_charger_stopping_at_its_voltage_ceiling_completes(night):
+    state, latch = _night(NIGHTS[night], REST)
+    assert latch.cut_off
+    assert state["last_completed_at"] == _at(60).isoformat()
+
+
+def test_a_last_pulse_just_under_the_ceiling_keeps_the_top():
+    state, latch = _night(16, [(551.8, -5.0), (551.9, -3.0)] + REST)
+    assert latch.cut_off
+    assert state["last_completed_at"] is not None
+
+
+@pytest.mark.parametrize(
+    ("at_the_top", "after"),
+    [
+        (4, REST),
+        (16, [(551.0, 9.0)] + REST),
+        (16, [(545.0, 0.0)] * 70),
+        (16, [(551.0, -5.0)] * 70),
+    ],
+    ids=["short dwell", "discharge", "rest too low", "still charging"],
+)
+def test_a_rest_under_the_top_that_is_no_charger_cut_off(at_the_top, after):
+    state, latch = _night(at_the_top, after)
+    assert latch is None or not latch.cut_off
+    assert state["last_completed_at"] is None
 
 
 def test_charging_below_the_top_does_not_count():

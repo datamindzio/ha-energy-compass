@@ -1740,18 +1740,23 @@ proven.
 
 ##### Resting after the charge ends
 
-An LFP pack whose charge ends at the top (the BMS cuts it off, or the constant-voltage tail runs out)
-relaxes below the top voltage, for example from 552 V to 533–545 V. Those minutes keep counting once
-**the same balance row run** has seen both of these:
+An LFP pack whose charge ends at the top (the BMS cuts it off, the constant-voltage tail runs out, or
+the inverter stops at its voltage ceiling) relaxes below the top voltage, for example from 552 V to
+551 V at first and 533–545 V later. Those minutes keep counting once **the same balance row run** has
+seen the pack at or above the top without discharging for at least **5 minutes** without a break, and
+then one of these:
 
-- the pack at or above the top without discharging for at least **5 minutes** without a break, and
 - the charge tapered off (at most 2 A, or 100 W; idle counts) **while still at the top**, for at least
-  **2 minutes**.
+  **2 minutes**, or
+- the charge stopped (same limits) with the pack still at **99 % of the top voltage or above** (546.5 V
+  for 552 V). This covers an inverter that holds its ceiling with current pulses, which never stay under
+  2 A for 2 minutes. While it still charges above 2 A in that band, the minute gives no credit and the
+  top is not forgotten.
 
 A single reading at the top, followed by a cloud that takes the charge and the voltage away, therefore
-proves nothing. Nor does a charge that stops between two readings with the voltage already below the
-top: that balance does not complete and the next one tries again. From the proven end of the charge on,
-a short recharge below the top counts too.
+proves nothing. Nor does a charge that stops between two readings with the voltage already under 99 % of
+the top: that balance does not complete and the next one tries again. From the proven end of the charge
+on, a short recharge below the top counts too.
 
 The top is forgotten, and the hold restarts, when the run of balance rows ends, the battery
 discharges for 3 minutes or more, it discharges below the top before the end of the charge is
@@ -1772,7 +1777,9 @@ flowchart TD
     B --> C{"5 min at the top and<br/>charge tapered there for 2 min?"}
     C -- no --> D{Voltage still at the top?}
     D -- yes --> B
-    D -- no --> X[Minute does not count,<br/>hold restarts]
+    D -- no --> Y{"5 min at the top, voltage still<br/>99 % of it, charge stopped?"}
+    Y -- no --> X[Minute does not count,<br/>hold restarts]
+    Y -- yes --> E
     C -- yes --> E[Top remembered and stored:<br/>minutes down to the rest floor count]
     E --> F[Row run ends, discharge for 3 min,<br/>below the rest floor or readings lost:<br/>top forgotten]
 ```
@@ -1787,8 +1794,8 @@ at least 90 seconds after its last discharging one, so discharges parted by a si
 as one, from the first of them.
 
 Before the end of the charge is proven, the 5 minutes at the top start over after any discharge, and a
-discharge with the voltage below the top forgets the top at once, as an idle drop below it does. A
-discharge below the rest floor always does.
+discharge with the voltage below the top forgets the top at once, as an idle drop under 99 % of it does.
+A discharge below the rest floor always does.
 
 A reading that disproves the top restarts the hold. Only observed time counts: an unavailable or
 stale reading gives no credit, and two full readings more than `soc_max_age_seconds` apart restart the
@@ -1842,7 +1849,7 @@ The switch **Night balancing** (`switch.<name>_night_balancing`, default off) ba
 flowchart LR
     A[Switch on] --> B[Plan: every window interval is<br/>CHARGE_GRID + balance_hold + night_balance]
     B --> C[Charge from the grid from the window start<br/>at the allowed power, then hold full]
-    C --> D[BMS ends the charge,<br/>no discharge until the window ends]
+    C --> D[BMS or inverter ends the charge,<br/>no discharge until the window ends]
     D --> E{Top proven for<br/>balance_hold_minutes?}
     E -- yes --> F[Balance completed:<br/>weekly tracker updated]
     E -- no --> G[Not completed:<br/>next night tries again]

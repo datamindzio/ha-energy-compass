@@ -5,8 +5,9 @@ pack can sit idle or discharge below the top for an hour while it still reads fu
 Where the pack voltage is known, a minute of a balance hold therefore counts only
 while a balance row of the plan is in force, the voltage is at or above the top of
 charge and the battery does not discharge. A BMS that ends the charge at the
-top leaves the pack resting a little lower: once a balance row has held the pack
-at the top and seen the charge taper off there, those minutes keep counting
+top, or a charger that stops at its voltage ceiling, leaves the pack resting a
+little lower: once a balance row has held the pack at the top and seen the charge
+taper off there, or stop just below it, those minutes keep counting
 (`follow_top`). A short discharge at the top, or after the charge ended there,
 pauses the hold instead of ending it.
 """
@@ -34,6 +35,9 @@ TAPER_POWER_W = 100.0
 # sensor stays current, so a single report cannot set it either.
 TOP_DWELL = timedelta(minutes=5)
 TAPER_DWELL = timedelta(minutes=2)
+# A charger that holds its voltage ceiling in pulses never tapers for that long:
+# after `TOP_DWELL` at the top, a pack idle this close under it has been charged.
+CEILING_FRACTION = 0.99
 # A discharge shorter than this (a kettle, noise) only pauses the hold.
 DISCHARGE_SUSTAIN = timedelta(minutes=3)
 # A discharge is over once a quiet reading comes this long after its last one:
@@ -203,8 +207,9 @@ def follow_top(
     """`top_reading` that remembers the top the balance row in force has reached.
 
     Once the pack has been at the top for `TOP_DWELL` and the charge has tapered
-    off there for `TAPER_DWELL`, readings down to `rest_fraction` of the top keep
-    counting. A discharge shorter than `DISCHARGE_SUSTAIN` answers `PAUSED` and
+    off there for `TAPER_DWELL`, or has stopped with the pack at
+    `CEILING_FRACTION` of the top or above, readings down to `rest_fraction` of
+    the top keep counting. A discharge shorter than `DISCHARGE_SUSTAIN` answers `PAUSED` and
     restarts the dwell; discharges not parted by `DISCHARGE_QUIET` count as one.
     The end of the run of balance rows, a longer discharge, a discharge below the
     top before the charge ended there, a voltage below the rest floor, more than
@@ -260,8 +265,16 @@ def follow_top(
         return None, latch
     if below:
         if not latch.cut_off:
-            return -inf, None
-        return 100.0, replace(latch, top_since=None, taper_since=None)
+            if (
+                voltage_v < CEILING_FRACTION * top_voltage_v
+                or latch.top_since is None
+                or at - latch.top_since < TOP_DWELL
+            ):
+                return -inf, None
+            if not tapered:
+                # Still charging at the ceiling: no proof either way.
+                return None, latch
+        return 100.0, replace(latch, top_since=None, taper_since=None, cut_off=True)
     top_since = latch.top_since or at
     taper_since = (latch.taper_since or at) if tapered else None
     cut_off = latch.cut_off or (

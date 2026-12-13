@@ -1783,17 +1783,22 @@ odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodnion
 
 ##### Spoczynek po zakończeniu ładowania
 
-Pakiet LFP, którego ładowanie kończy się na górze (odcina je BMS albo wygasa faza stałego napięcia),
-opada poniżej napięcia pełnej baterii, na przykład z 552 V do 533–545 V. Te minuty nadal się liczą, gdy
-**w tym samym ciągu wierszy balansu** wystąpiły oba warunki:
+Pakiet LFP, którego ładowanie kończy się na górze (odcina je BMS, wygasa faza stałego napięcia albo
+falownik zatrzymuje się na swoim suficie napięcia), opada poniżej napięcia pełnej baterii, na przykład z
+552 V najpierw do 551 V, a później do 533–545 V. Te minuty nadal się liczą, gdy **w tym samym ciągu
+wierszy balansu** pakiet był na/ponad górą bez rozładowania przez co najmniej **5 minut** bez przerwy, a
+potem wystąpił jeden z warunków:
 
-- pakiet był na/ponad górą bez rozładowania przez co najmniej **5 minut** bez przerwy oraz
 - ładowanie wygasło (najwyżej 2 A lub 100 W; bezczynność się liczy), **póki pakiet był jeszcze na
-  górze**, przez co najmniej **2 minuty**.
+  górze**, przez co najmniej **2 minuty**, albo
+- ładowanie ustało (te same progi), gdy pakiet był jeszcze na **co najmniej 99 % napięcia pełnej
+  baterii** (546,5 V dla 552 V). Dotyczy to falownika, który trzyma sufit napięcia impulsami prądu i
+  nigdy nie schodzi poniżej 2 A na całe 2 minuty. Póki w tym paśmie nadal ładuje prądem powyżej 2 A,
+  minuta się nie liczy, a góra nie zostaje zapomniana.
 
 Pojedynczy odczyt na górze, po którym chmura zabiera ładowanie i napięcie, niczego więc nie dowodzi.
-Nie dowodzi też ładowanie, które urywa się między dwoma odczytami, gdy napięcie jest już poniżej góry:
-taki balans się nie kończy i następny próbuje ponownie. Od udowodnionego końca ładowania krótkie
+Nie dowodzi też ładowanie, które urywa się między dwoma odczytami, gdy napięcie jest już poniżej 99 %
+góry: taki balans się nie kończy i następny próbuje ponownie. Od udowodnionego końca ładowania krótkie
 doładowanie poniżej góry też się liczy.
 
 Góra zostaje zapomniana, a trzymanie zaczyna się od nowa, gdy kończy się ciąg wierszy balansu,
@@ -1815,7 +1820,9 @@ flowchart TD
     B --> C{"5 min na górze i ładowanie<br/>wygasłe tam przez 2 min?"}
     C -- nie --> D{Napięcie nadal na górze?}
     D -- tak --> B
-    D -- nie --> X[Minuta się nie liczy,<br/>trzymanie od nowa]
+    D -- nie --> Y{"5 min na górze, napięcie nadal<br/>99 % góry, ładowanie ustało?"}
+    Y -- nie --> X[Minuta się nie liczy,<br/>trzymanie od nowa]
+    Y -- tak --> E
     C -- tak --> E[Góra zapamiętana i zapisana:<br/>liczą się minuty do progu spoczynku]
     E --> F[Koniec ciągu wierszy, rozładowanie 3 min,<br/>poniżej progu spoczynku lub brak odczytów:<br/>góra zapomniana]
 ```
@@ -1831,7 +1838,7 @@ rozdzielone jedną spokojną minutą liczą się jako jedno, od pierwszego z nic
 
 Zanim koniec ładowania zostanie udowodniony, 5 minut na górze liczy się od nowa po każdym
 rozładowaniu, a rozładowanie przy napięciu poniżej góry zapomina ją od razu, tak jak spadek poniżej
-niej bez rozładowania. Rozładowanie poniżej progu spoczynku robi to zawsze.
+99 % góry bez rozładowania. Rozładowanie poniżej progu spoczynku robi to zawsze.
 
 Odczyt zaprzeczający pełnej baterii resetuje trzymanie. Liczy się tylko zaobserwowany czas: niedostępny
 lub nieaktualny odczyt nie daje zaliczenia, a dwa pełne odczyty odległe o więcej niż `soc_max_age_seconds` zaczynają
@@ -1881,7 +1888,7 @@ Ustawienia **Bateria** zawierają ten sam przełącznik i okno:
 flowchart LR
     A[Przełącznik wł.] --> B[Plan: każdy przedział okna to<br/>CHARGE_GRID + balance_hold + night_balance]
     B --> C[Ładowanie z sieci od początku okna<br/>z dozwoloną mocą, potem trzymanie pełnej]
-    C --> D[BMS kończy ładowanie,<br/>bez rozładowania do końca okna]
+    C --> D[BMS lub falownik kończy ładowanie,<br/>bez rozładowania do końca okna]
     D --> E{Pełna udowodniona przez<br/>balance_hold_minutes?}
     E -- tak --> F[Balans zakończony:<br/>licznik tygodniowy zaktualizowany]
     E -- nie --> G[Niezakończony:<br/>kolejna noc próbuje znowu]
