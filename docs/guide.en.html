@@ -2678,18 +2678,23 @@ known: a counter that re-anchors to full, with the pack idle or sagging below th
 For the same reason the first start does not replay SOC history there: the balance is due until it is
 proven.</p>
 <h5 id="resting-after-the-charge-ends">Resting after the charge ends</h5>
-<p>An LFP pack whose charge ends at the top (the BMS cuts it off, or the constant-voltage tail runs out)
-relaxes below the top voltage, for example from 552 V to 533–545 V. Those minutes keep counting once
-<strong>the same balance row run</strong> has seen both of these:</p>
+<p>An LFP pack whose charge ends at the top (the BMS cuts it off, the constant-voltage tail runs out, or
+the inverter stops at its voltage ceiling) relaxes below the top voltage, for example from 552 V to
+551 V at first and 533–545 V later. Those minutes keep counting once <strong>the same balance row run</strong> has
+seen the pack at or above the top without discharging for at least <strong>5 minutes</strong> without a break, and
+then one of these:</p>
 <ul>
-<li>the pack at or above the top without discharging for at least <strong>5 minutes</strong> without a break, and</li>
 <li>the charge tapered off (at most 2 A, or 100 W; idle counts) <strong>while still at the top</strong>, for at least
-  <strong>2 minutes</strong>.</li>
+  <strong>2 minutes</strong>, or</li>
+<li>the charge stopped (same limits) with the pack still at <strong>99 % of the top voltage or above</strong> (546.5 V
+  for 552 V). This covers an inverter that holds its ceiling with current pulses, which never stay under
+  2 A for 2 minutes. While it still charges above 2 A in that band, the minute gives no credit and the
+  top is not forgotten.</li>
 </ul>
 <p>A single reading at the top, followed by a cloud that takes the charge and the voltage away, therefore
-proves nothing. Nor does a charge that stops between two readings with the voltage already below the
-top: that balance does not complete and the next one tries again. From the proven end of the charge on,
-a short recharge below the top counts too.</p>
+proves nothing. Nor does a charge that stops between two readings with the voltage already under 99 % of
+the top: that balance does not complete and the next one tries again. From the proven end of the charge
+on, a short recharge below the top counts too.</p>
 <p>The top is forgotten, and the hold restarts, when the run of balance rows ends, the battery
 discharges for 3 minutes or more, it discharges below the top before the end of the charge is
 proven, the voltage falls below <code>balance_rest_voltage_percent</code> of the top voltage (95 %: 524 V for
@@ -2702,7 +2707,7 @@ remembered top is stored, so a restart or reload of Energy Compass keeps it, wit
 until the run of balance rows ends; one that comes back more than <code>soc_max_age_seconds</code> after the last
 reading forgets it. A pack that never reached the top in a balance row proves nothing, however long it
 rests just below.</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-5a1fb71193a5-dark.svg"><img src="assets/diagrams/diagram-5a1fb71193a5.svg" alt="Diagram 11" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-a659d67c2a50-dark.svg"><img src="assets/diagrams/diagram-a659d67c2a50.svg" alt="Diagram 11" loading="lazy"></picture></figure>
 <h5 id="short-discharge">Short discharge</h5>
 <p>While the pack is at the top in a balance row, or counts below it after the charge ended there, a
 discharge shorter than 3 minutes (a kettle, a noisy reading) pauses the hold: its time does not count,
@@ -2711,8 +2716,8 @@ A discharge that flickers does not escape this: it is over only when a reading w
 at least 90 seconds after its last discharging one, so discharges parted by a single quiet minute count
 as one, from the first of them.</p>
 <p>Before the end of the charge is proven, the 5 minutes at the top start over after any discharge, and a
-discharge with the voltage below the top forgets the top at once, as an idle drop below it does. A
-discharge below the rest floor always does.</p>
+discharge with the voltage below the top forgets the top at once, as an idle drop under 99 % of it does.
+A discharge below the rest floor always does.</p>
 <p>A reading that disproves the top restarts the hold. Only observed time counts: an unavailable or
 stale reading gives no credit, and two full readings more than <code>soc_max_age_seconds</code> apart restart the
 hold from the later one (a hold whose last full reading is older than that is neither holding nor
@@ -2776,7 +2781,7 @@ reports <code>ok</code>, <code>eligible</code>, <code>scheduled</code>, <code>ho
 </tr>
 </tbody>
 </table></section>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-2536da637bc8-dark.svg"><img src="assets/diagrams/diagram-2536da637bc8.svg" alt="Diagram 12" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-f9074fbfcf7c-dark.svg"><img src="assets/diagrams/diagram-f9074fbfcf7c.svg" alt="Diagram 12" loading="lazy"></picture></figure>
 <p>While the switch is on:</p>
 <ul>
 <li>Every interval whose middle lies in a window is forced to a balance charge. The window follows local

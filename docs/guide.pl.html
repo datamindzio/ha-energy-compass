@@ -2721,17 +2721,22 @@ kończy balansu, gdy napięcie jest znane: licznik, który sam wraca na pełną,
 opadającej poniżej góry baterii niczego nie dowodzi. Z tego samego powodu pierwsze uruchomienie nie
 odtwarza tam historii SOC: balans jest należny, dopóki nie zostanie udowodniony.</p>
 <h5 id="spoczynek-po-zakończeniu-ładowania">Spoczynek po zakończeniu ładowania</h5>
-<p>Pakiet LFP, którego ładowanie kończy się na górze (odcina je BMS albo wygasa faza stałego napięcia),
-opada poniżej napięcia pełnej baterii, na przykład z 552 V do 533–545 V. Te minuty nadal się liczą, gdy
-<strong>w tym samym ciągu wierszy balansu</strong> wystąpiły oba warunki:</p>
+<p>Pakiet LFP, którego ładowanie kończy się na górze (odcina je BMS, wygasa faza stałego napięcia albo
+falownik zatrzymuje się na swoim suficie napięcia), opada poniżej napięcia pełnej baterii, na przykład z
+552 V najpierw do 551 V, a później do 533–545 V. Te minuty nadal się liczą, gdy <strong>w tym samym ciągu
+wierszy balansu</strong> pakiet był na/ponad górą bez rozładowania przez co najmniej <strong>5 minut</strong> bez przerwy, a
+potem wystąpił jeden z warunków:</p>
 <ul>
-<li>pakiet był na/ponad górą bez rozładowania przez co najmniej <strong>5 minut</strong> bez przerwy oraz</li>
 <li>ładowanie wygasło (najwyżej 2 A lub 100 W; bezczynność się liczy), <strong>póki pakiet był jeszcze na
-  górze</strong>, przez co najmniej <strong>2 minuty</strong>.</li>
+  górze</strong>, przez co najmniej <strong>2 minuty</strong>, albo</li>
+<li>ładowanie ustało (te same progi), gdy pakiet był jeszcze na <strong>co najmniej 99 % napięcia pełnej
+  baterii</strong> (546,5 V dla 552 V). Dotyczy to falownika, który trzyma sufit napięcia impulsami prądu i
+  nigdy nie schodzi poniżej 2 A na całe 2 minuty. Póki w tym paśmie nadal ładuje prądem powyżej 2 A,
+  minuta się nie liczy, a góra nie zostaje zapomniana.</li>
 </ul>
 <p>Pojedynczy odczyt na górze, po którym chmura zabiera ładowanie i napięcie, niczego więc nie dowodzi.
-Nie dowodzi też ładowanie, które urywa się między dwoma odczytami, gdy napięcie jest już poniżej góry:
-taki balans się nie kończy i następny próbuje ponownie. Od udowodnionego końca ładowania krótkie
+Nie dowodzi też ładowanie, które urywa się między dwoma odczytami, gdy napięcie jest już poniżej 99 %
+góry: taki balans się nie kończy i następny próbuje ponownie. Od udowodnionego końca ładowania krótkie
 doładowanie poniżej góry też się liczy.</p>
 <p>Góra zostaje zapomniana, a trzymanie zaczyna się od nowa, gdy kończy się ciąg wierszy balansu,
 bateria rozładowuje się przez 3 minuty lub dłużej, rozładowuje się poniżej góry, zanim koniec
@@ -2745,7 +2750,7 @@ Zapamiętana góra jest zapisywana, więc restart lub przeładowanie Energy Comp
 granicach, do końca ciągu wierszy balansu; jeśli integracja wraca później niż <code>soc_max_age_seconds</code> po
 ostatnim odczycie, góra przepada. Pakiet, który nie dotarł na górę w wierszu balansu, niczego nie
 dowodzi, choćby długo spoczywał tuż poniżej.</p>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-c22b4f118207-dark.svg"><img src="assets/diagrams/diagram-c22b4f118207.svg" alt="Diagram 11" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-fcc43fe9ef9e-dark.svg"><img src="assets/diagrams/diagram-fcc43fe9ef9e.svg" alt="Diagram 11" loading="lazy"></picture></figure>
 <h5 id="krótkie-rozładowanie">Krótkie rozładowanie</h5>
 <p>Gdy pakiet jest na górze w wierszu balansu albo liczy się poniżej niej po zakończeniu ładowania na
 górze, rozładowanie krótsze niż 3 minuty (czajnik, zaszumiony odczyt) wstrzymuje trzymanie: jego czas
@@ -2755,7 +2760,7 @@ rozładowania przychodzi co najmniej 90 sekund po ostatnim odczycie z rozładowa
 rozdzielone jedną spokojną minutą liczą się jako jedno, od pierwszego z nich.</p>
 <p>Zanim koniec ładowania zostanie udowodniony, 5 minut na górze liczy się od nowa po każdym
 rozładowaniu, a rozładowanie przy napięciu poniżej góry zapomina ją od razu, tak jak spadek poniżej
-niej bez rozładowania. Rozładowanie poniżej progu spoczynku robi to zawsze.</p>
+99 % góry bez rozładowania. Rozładowanie poniżej progu spoczynku robi to zawsze.</p>
 <p>Odczyt zaprzeczający pełnej baterii resetuje trzymanie. Liczy się tylko zaobserwowany czas: niedostępny
 lub nieaktualny odczyt nie daje zaliczenia, a dwa pełne odczyty odległe o więcej niż <code>soc_max_age_seconds</code> zaczynają
 trzymanie od nowa od późniejszego z nich (trzymanie, którego ostatni pełny odczyt jest starszy,
@@ -2815,7 +2820,7 @@ Ustawienia <strong>Bateria</strong> zawierają ten sam przełącznik i okno:</p>
 </tr>
 </tbody>
 </table></section>
-<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-5a76ec0836d1-dark.svg"><img src="assets/diagrams/diagram-5a76ec0836d1.svg" alt="Diagram 12" loading="lazy"></picture></figure>
+<figure class="diagram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/diagram-4d062010ac78-dark.svg"><img src="assets/diagrams/diagram-4d062010ac78.svg" alt="Diagram 12" loading="lazy"></picture></figure>
 <p>Przy włączonym przełączniku:</p>
 <ul>
 <li>Każdy przedział, którego środek leży w oknie, jest wymuszonym ładowaniem balansującym. Okno trzyma się
