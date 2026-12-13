@@ -145,6 +145,7 @@
         <li><a href="#deye-inverter-controller-solarman">Deye inverter controller (Solarman)</a></li>
         <li><a href="#energy-atlas-optional">Energy Atlas (optional)</a></li>
         <li><a href="#offline-replay-tool">Offline replay tool</a></li>
+        <li><a href="#migrating-to-10">Migrating to 1.0</a></li>
         <li><a href="#reason-code-reference">Reason code reference</a></li>
       </ul>
     </nav>
@@ -165,6 +166,10 @@ which does so through the Solarman integration; other controllers decide for the
 act on the plan. See <a href="#deye-inverter-controller-solarman">Deye inverter controller</a>.</p>
 <p>New to Energy Compass? <a href="https://energycompass.pl/home-assistant?z=ha">Install it from HACS and set it up</a> in a few minutes.</p>
 <p>To run the plan on your inverter, see the <a href="https://energycompass.pl/ems?z=ha">EMS list</a>: an EMS (energy management system) is a device that executes the plan on the inverter for you, with a planned price (<em>cena planowana</em>) of 249 zł.</p>
+<blockquote>
+<p><strong>Legacy engine, no further development.</strong> The local planning engine described in this guide is
+legacy. It keeps working as described; see <a href="#migrating-to-1-0">Migrating to 1.0</a>.</p>
+</blockquote>
 <h2 id="contents">Contents</h2>
 <ol>
 <li><a href="#installation">Installation</a></li>
@@ -182,6 +187,7 @@ act on the plan. See <a href="#deye-inverter-controller-solarman">Deye inverter 
 <li><a href="#deye-inverter-controller-solarman">Deye inverter controller (Solarman)</a></li>
 <li><a href="#energy-atlas-optional">Energy Atlas (optional)</a></li>
 <li><a href="#offline-replay-tool">Offline replay tool</a></li>
+<li><a href="#migrating-to-1-0">Migrating to 1.0</a></li>
 <li><a href="#reason-code-reference">Reason code reference</a></li>
 </ol>
 <h2 id="installation">Installation</h2>
@@ -4695,6 +4701,54 @@ uploaded: collect them and delete them yourself, and turn the option off when yo
 option off nothing is written and the plan is identical. A failed write (a full disk, a read-only
 folder) is logged as a warning naming the snapshot dump and never changes the plan or any entity. The
 files are the input for replaying the planner without Home Assistant.</p>
+<p><a id="migrating-to-1-0"></a></p>
+<h2 id="migrating-to-10">Migrating to 1.0</h2>
+<p><strong>The local planning engine of 0.1.x is legacy and gets no further development.</strong> Nothing changes in a
+running installation: it keeps planning locally, without an account, and there is no expiry date. The
+published code stays under Apache-2.0.</p>
+<p>Version 1.0 is planned as a <strong>thin client</strong>: it reads the same Home Assistant sources and sends them to
+a planning API instead of solving the plan inside Home Assistant. From 1.0 a new plan needs:</p>
+<ul>
+<li>a connection to the API — the internet for the cloud service, or your own network for a local EMS
+  device (see the <a href="https://energycompass.pl/ems?z=ha">EMS list</a>);</li>
+<li>a credential for that endpoint, entered in Home Assistant.</li>
+</ul>
+<p>1.0 has no release date yet. The exact upgrade steps will be published with it.</p>
+<section class="table-scroll"><table>
+<thead>
+<tr>
+<th>What works without a connection</th>
+<th>0.1.x (legacy)</th>
+<th>1.0, cloud</th>
+<th>1.0, local EMS device</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>New plan</td>
+<td>yes</td>
+<td>no — needs internet and a credential</td>
+<td>yes, over the local network</td>
+</tr>
+<tr>
+<td>Last plan until its coverage ends</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Deye controller executing a plan</td>
+<td>yes</td>
+<td>while a plan is valid</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table></section>
+<p>Prices and forecasts that come from online sources need the internet in every version.</p>
+<p><strong>Staying on 0.1.x.</strong> Do not install the 1.0 update when HACS offers it. To go back after installing it,
+open Energy Compass in HACS and use <strong>Redownload</strong> to pick a 0.1.x version; those releases stay listed.</p>
+<p>While the integration is installed, Home Assistant shows one repair notice about this under
+<strong>Settings → Repairs</strong>. <strong>Ignore</strong> hides it for good.</p>
 <h2 id="reason-code-reference">Reason code reference</h2>
 <h3 id="coverage--quality-reasons-reason-reasons-attributes">Coverage / quality reasons (<code>reason</code>, <code>reasons</code> attributes)</h3>
 <section class="table-scroll"><table>

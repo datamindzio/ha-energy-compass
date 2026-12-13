@@ -7,6 +7,8 @@
   <img src="custom_components/energy_compass/brand/icon@2x.png" alt="Energy Compass logo" width="160" height="160">
 </picture>
 
+> **Legacy engine, no further development.** The local planning engine of Energy Compass 0.1.x is legacy: it gets no new features, strategies or solver changes. It keeps planning locally as before, with no account, and the published code stays under [Apache-2.0](LICENSE). Version 1.0 will plan through an online API instead — **HACS users**, read [Migrating to 1.0](docs/guide.en.md#migrating-to-1-0) before you take that update.
+
 Energy Compass is an advisory Home Assistant integration. It estimates the incremental cost of one more kWh of household use against an optimized battery and grid plan, classifies near-term use as `BOOST`, `CHEAP`, `NORMAL`, or `LIMIT`, and exposes upcoming windows as native entities. It sends notifications only when you turn them on, and writes inverter settings only when you enable the optional Deye controller (off by default), through the Solarman integration.
 
 New to Energy Compass? [Install it from HACS and set it up](https://energycompass.pl/home-assistant?z=ha) in a few minutes.

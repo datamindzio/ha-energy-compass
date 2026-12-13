@@ -1652,6 +1652,10 @@
     }
   },
   "issues": {
+    "engine_legacy_notice": {
+      "title": "Energy Compass: lokalny silnik planowania ma teraz status legacy",
+      "description": "Silnik planowania w tej wersji ma status legacy i nie będzie dalej rozwijany. Instalacja planuje lokalnie jak dotąd, więc nic nie trzeba teraz robić.\n\nWersja 1.0 będzie układać plan przez API w internecie: będzie wymagać połączenia z siecią i klucza dostępu. Można zostać przy 0.1.x.\n\nCo się zmieni, opisuje **Dowiedz się więcej**. To powiadomienie można zignorować."
+    },
     "balance_direction_missing": {
       "title": "Balansowanie nie może się zakończyć: brak prądu lub mocy baterii",
       "description": "{name}: włączone jest nocne balansowanie lub balansowanie LFP i znane jest napięcie pakietu, ale nie znaleziono źródła prądu ani mocy baterii, więc Energy Compass nie wie, czy bateria się rozładowuje, i żadne balansowanie nie zostanie uznane za zakończone. Naprawa: podepnij źródło prądu lub mocy estymatora SOC (albo pomiar mocy baterii) lub włącz dokładnie jeden sensor prądu albo mocy baterii na urządzeniu Solarman kontrolera Deye. Zgłoszenie znika samo w ciągu minuty od znalezienia źródła."

@@ -1652,6 +1652,10 @@
     }
   },
   "issues": {
+    "engine_legacy_notice": {
+      "title": "Energy Compass: the local planning engine is now legacy",
+      "description": "The planning engine in this version is legacy and gets no further development. Your installation keeps planning locally as before, so you do not have to do anything now.\n\nVersion 1.0 will plan through an online API: it will need a network connection and a credential. You can stay on 0.1.x.\n\nSelect **Learn more** for what changes. You can ignore this notice."
+    },
     "balance_direction_missing": {
       "title": "Battery balance cannot complete: no battery current or power",
       "description": "{name}: night balancing or LFP balance is on and the pack voltage is known, but no battery current or power source is found, so Energy Compass cannot tell whether the battery discharges and no balance ever counts as completed. Fix: bind the current or power source of the SOC estimator (or the battery power measurement), or enable exactly one battery current or battery power sensor on the Solarman device of the Deye controller. This issue clears itself within a minute after a source is found."

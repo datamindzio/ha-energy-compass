@@ -195,6 +195,7 @@ EXPERT_GROUPS = ("planning", "compass", "performance", "presentation")
 NIGHT_OFF_AT = "night_balancing_off_at"
 # Repair issue id: a wanted balance has no battery direction source.
 BALANCE_DIRECTION_ISSUE = "{entry_id}_balance_direction"
+ENGINE_LEGACY_ISSUE = "engine_legacy_notice"
 
 # The local-time window of the nightly balancing switch.
 NIGHT_WINDOW = {"night_balance_start": "22:00:00", "night_balance_end": "06:00:00"}

@@ -18,6 +18,9 @@ New to Energy Compass? [Install it from HACS and set it up](https://energycompas
 
 To run the plan on your inverter, see the [EMS list](https://energycompass.pl/ems?z=ha): an EMS (energy management system) is a device that executes the plan on the inverter for you, with a planned price (*cena planowana*) of 249 zł.
 
+> **Legacy engine, no further development.** The local planning engine described in this guide is
+> legacy. It keeps working as described; see [Migrating to 1.0](#migrating-to-1-0).
+
 ## Contents
 
 1. [Installation](#installation)
@@ -35,7 +38,8 @@ To run the plan on your inverter, see the [EMS list](https://energycompass.pl/em
 13. [Deye inverter controller (Solarman)](#deye-inverter-controller-solarman)
 14. [Energy Atlas (optional)](#energy-atlas-optional)
 15. [Offline replay tool](#offline-replay-tool)
-16. [Reason code reference](#reason-code-reference)
+16. [Migrating to 1.0](#migrating-to-1-0)
+17. [Reason code reference](#reason-code-reference)
 
 ## Installation
 
@@ -3183,6 +3187,37 @@ uploaded: collect them and delete them yourself, and turn the option off when yo
 option off nothing is written and the plan is identical. A failed write (a full disk, a read-only
 folder) is logged as a warning naming the snapshot dump and never changes the plan or any entity. The
 files are the input for replaying the planner without Home Assistant.
+
+<a id="migrating-to-1-0"></a>
+
+## Migrating to 1.0
+
+**The local planning engine of 0.1.x is legacy and gets no further development.** Nothing changes in a
+running installation: it keeps planning locally, without an account, and there is no expiry date. The
+published code stays under Apache-2.0.
+
+Version 1.0 is planned as a **thin client**: it reads the same Home Assistant sources and sends them to
+a planning API instead of solving the plan inside Home Assistant. From 1.0 a new plan needs:
+
+- a connection to the API — the internet for the cloud service, or your own network for a local EMS
+  device (see the [EMS list](https://energycompass.pl/ems?z=ha));
+- a credential for that endpoint, entered in Home Assistant.
+
+1.0 has no release date yet. The exact upgrade steps will be published with it.
+
+| What works without a connection | 0.1.x (legacy) | 1.0, cloud | 1.0, local EMS device |
+|---|---|---|---|
+| New plan | yes | no — needs internet and a credential | yes, over the local network |
+| Last plan until its coverage ends | yes | yes | yes |
+| Deye controller executing a plan | yes | while a plan is valid | yes |
+
+Prices and forecasts that come from online sources need the internet in every version.
+
+**Staying on 0.1.x.** Do not install the 1.0 update when HACS offers it. To go back after installing it,
+open Energy Compass in HACS and use **Redownload** to pick a 0.1.x version; those releases stay listed.
+
+While the integration is installed, Home Assistant shows one repair notice about this under
+**Settings → Repairs**. **Ignore** hides it for good.
 
 ## Reason code reference
 
