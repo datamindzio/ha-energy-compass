@@ -292,7 +292,7 @@ Where a pack voltage is known, the reading it takes is not the SOC but the top-o
 `voltage_grid_charge_ceiling × 10`) and no discharge, plus the estimator's own full proof under the
 counter SOC estimator. Once the same run of balance rows has held `V ≥ V_top` without a discharge for
 5 minutes, and the charge has then tapered off (at most 2 A or 100 W) either for the last 2 or more of
-them, or at a first reading below the top with `V ≥ 0.99·V_top` (an inverter holding its voltage
+them, or at a reading below the top with `V ≥ 0.99·V_top` (an inverter holding its voltage
 ceiling in current pulses; a reading in that band that still charges above 2 A gives no credit and
 keeps the top), readings with `V ≥ r·V_top` (`r = balance_rest_voltage_percent / 100`, default 0.95) and no discharge count as
 well. A discharge shorter than 3 minutes at the top, or while counting below it, pauses the hold (the
