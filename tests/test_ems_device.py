@@ -60,7 +60,25 @@ from custom_components.energy_compass import controller_texts as texts
 from custom_components.energy_compass.coordinator import EnergyCompassCoordinator
 from custom_components.energy_compass.settings import DOMAIN, default_configuration
 
-pytestmark = pytest.mark.usefixtures("recorder_mock", "enable_custom_integrations")
+# Red-first (T-164 implements the mode): until `custom_components/energy_compass/ems_device.py`
+# exists the suite is an expected failure, so the PR carrying these tests keeps CI green. The
+# moment the module lands the marker switches itself off and every check is enforced for real;
+# do not remove it by hand.
+_FEATURE_PRESENT = (
+    Path(__file__).resolve().parent.parent
+    / "custom_components"
+    / "energy_compass"
+    / "ems_device.py"
+).exists()
+
+pytestmark = [
+    pytest.mark.usefixtures("recorder_mock", "enable_custom_integrations"),
+    pytest.mark.xfail(
+        not _FEATURE_PRESENT,
+        reason="S-023 EMS device mode not implemented yet (T-164)",
+        strict=False,
+    ),
+]
 
 COMPONENT = Path(__file__).parents[1] / "custom_components/energy_compass"
 EXAMPLE = json.loads(
