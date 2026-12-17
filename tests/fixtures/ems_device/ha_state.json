@@ -1,0 +1,20 @@
+{
+  "firmware_version": "v0.2.0",
+  "device_utc": 1797537605,
+  "inverter": { "state": "ok", "last_ok_utc": 1797537603, "last_ok_age_s": 2 },
+  "readings": [
+    { "key": "battery_soc", "name": "Battery SOC", "unit": "%", "value": 54 },
+    { "key": "battery_power", "name": "Battery power", "unit": "W", "value": -1200 },
+    { "key": "grid_power", "name": "Grid power", "unit": "W", "value": 3400 },
+    { "key": "tou_1_time", "name": "Program 1 time", "unit": "", "value": 2100, "text": "21:00" }
+  ],
+  "control": {
+    "enabled": true,
+    "state": "plan",
+    "failsafe_reason": null,
+    "active_slot": 2,
+    "loop_state": "ok",
+    "writes_today": 37,
+    "write_limit": 200
+  }
+}
