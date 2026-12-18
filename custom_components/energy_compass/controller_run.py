@@ -39,6 +39,14 @@ class ControllerUnavailable(Exception):
     """The controller state could not be read or written."""
 
 
+class EmsDeviceTookOver(Exception):
+    """The EMS device mode went on while a pass was running (S-023).
+
+    The port raises it instead of dropping a write, so the pass ends with the
+    `ems_device` outcome and never counts the dropped command as sent.
+    """
+
+
 class ExecutorPort(Protocol):
     """What the executor needs from Home Assistant."""
 
@@ -300,7 +308,11 @@ class DeyeExecutor:
         # forced plan in place.
         if not cleanup and not await self._layout_holds(run, snapshot):
             return "layout_mismatch"
-        return await self._transactions(run, cleanup)
+        try:
+            return await self._transactions(run, cleanup)
+        except EmsDeviceTookOver:
+            await self._persist(run, self._outcome_runtime(run, "ems_device"))
+            return "ems_device"
 
     @staticmethod
     def _layout_key(run: _Run, snapshot: profile.Snapshot) -> tuple:
@@ -547,6 +559,8 @@ class DeyeExecutor:
                     write_error = False
                     try:
                         await port.write(command)
+                    except EmsDeviceTookOver:
+                        raise
                     except Exception:
                         write_error = True
                         _LOGGER.debug("Deye write failed", exc_info=True)

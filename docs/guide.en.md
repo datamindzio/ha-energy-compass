@@ -973,7 +973,7 @@ stateDiagram-v2
 | State | EN / PL label | When it occurs | What stays published |
 | --- | --- | --- | --- |
 | `ready` | Ready / Gotowy | The last calculation produced a validated base plan and it was published: proven optimal, or the best solution found within `solve_time_limit_s` (`time_limited: true`). | The new plan. `ready` does not guarantee complete reference coverage — check `reason`. |
-| `calculating` | Calculating / Obliczanie | A calculation is queued or running. `reason` says why: `inputs_changed`, `interval_boundary` (periodic refresh due), `inputs_recovered`, `calculating` (worker started), `soc_rebase_pending` (upward SOC jump awaiting confirmation), `grid_outage` (the grid is out: no solve starts until it is back, see [Grid outage](#grid-outage)), `grid_restored` (the outage ended, a solve starts at once). | The previous plan while it covers now, with `refreshing: true` (`plan_retained: true` during an outage). An existing alert stays on; an outage raises none. |
+| `calculating` | Calculating / Obliczanie | A calculation is queued or running. `reason` says why: `inputs_changed`, `interval_boundary` (periodic refresh due), `inputs_recovered`, `calculating` (worker started), `soc_rebase_pending` (upward SOC jump awaiting confirmation), `ems_device_pending` (the EMS device mode is on and the device has not answered yet, see [EMS device mode](#ems-device-mode)), `grid_outage` (the grid is out: no solve starts until it is back, see [Grid outage](#grid-outage)), `grid_restored` (the outage ended, a solve starts at once). | The previous plan while it covers now, with `refreshing: true` (`plan_retained: true` during an outage). An existing alert stays on; an outage raises none. |
 | `invalid_input` | Invalid input / Niepoprawne dane | A required source is missing, unavailable, stale, in wrong units, out of range, SOC disagrees with BMS or jumped, daily counters are from the previous day, settings are invalid; also `no_current_interval` and `expired_inputs` when the retained plan no longer covers now. | The previous plan while it covers now (`plan_retained: true`); otherwise nothing. |
 | `timeout` | Timeout / Przekroczony czas | The base solve reached `solve_time_limit_s` (default 10 s) without any feasible solution, or the worker exceeded `total_time_limit_s + 1` (reason `worker_deadline`). | Previous plan within coverage. |
 | `infeasible` | Infeasible / Brak rozwiązania | The solver proved no plan satisfies every hard constraint (e.g. SOC reserve, terminal rule, a carried mode commitment, Sell only PV deficit, grid limits). | Previous plan within coverage. |
@@ -2926,10 +2926,19 @@ While the switch is on:
 - Energy Compass polls `GET http://<host>/api/ha/state` with `Authorization: Bearer <token>` at once and every 10 s
   (5 s timeout). The bound source entities (battery SOC, battery, PV, load and grid power, battery voltage
   and current, today's energy counters) are answered from that reading instead of from Solarman; a value the
-  device does not send reads as unavailable.
+  device does not send reads as unavailable. Only a source bound as a whole entity is answered: one bound
+  through an **attribute** or a **statistic_id** is not overlaid and still reads the Solarman entity, so bind
+  such a source to a plain entity (or to a helper of your own) while the mode is on. Until the device's first
+  reading after the switch is turned on (or after a restart) the optimizer reports `calculating` with reason
+  `ems_device_pending` and keeps the retained plan, instead of `invalid_input`; it ends with the first
+  reading, or after 5 minutes without one.
 - The native Deye executor stops with the runtime code and `reason_code` `ems_device` before any write, even
   when paused. Nothing calls `number.set_value`, `select.select_option` or `solarman.read_holding_registers`.
-  The blueprint engine's `energy_compass.controller_runtime` call is refused for the same reason.
+  A run that is writing when the switch goes on stops at its next write with the same outcome; the dropped
+  command is not counted as sent and the pass is not a failed one.
+  With the blueprint engine, its `energy_compass.controller_runtime` call is refused for the same reason: every
+  blueprint run ends there (one entry in the log and an error trace per trigger) until the mode is turned off,
+  when the blueprint controller works again.
 - The device's control state is shown by the sensors above: `ems_control_state` (a device in fail-safe with
   control already disabled reads `stopping`; a value Energy Compass does not know reads `unknown` and its
   text is kept in the attribute `raw_state`; `failsafe_reason` and `control_enabled` are attributes),

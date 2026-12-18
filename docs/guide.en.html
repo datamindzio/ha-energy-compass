@@ -1582,7 +1582,7 @@ attributes carry <code>last_completed</code>, <code>next_due</code>, <code>days_
 <tr>
 <td><code>calculating</code></td>
 <td>Calculating / Obliczanie</td>
-<td>A calculation is queued or running. <code>reason</code> says why: <code>inputs_changed</code>, <code>interval_boundary</code> (periodic refresh due), <code>inputs_recovered</code>, <code>calculating</code> (worker started), <code>soc_rebase_pending</code> (upward SOC jump awaiting confirmation), <code>grid_outage</code> (the grid is out: no solve starts until it is back, see <a href="#grid-outage">Grid outage</a>), <code>grid_restored</code> (the outage ended, a solve starts at once).</td>
+<td>A calculation is queued or running. <code>reason</code> says why: <code>inputs_changed</code>, <code>interval_boundary</code> (periodic refresh due), <code>inputs_recovered</code>, <code>calculating</code> (worker started), <code>soc_rebase_pending</code> (upward SOC jump awaiting confirmation), <code>ems_device_pending</code> (the EMS device mode is on and the device has not answered yet, see <a href="#ems-device-mode">EMS device mode</a>), <code>grid_outage</code> (the grid is out: no solve starts until it is back, see <a href="#grid-outage">Grid outage</a>), <code>grid_restored</code> (the outage ended, a solve starts at once).</td>
 <td>The previous plan while it covers now, with <code>refreshing: true</code> (<code>plan_retained: true</code> during an outage). An existing alert stays on; an outage raises none.</td>
 </tr>
 <tr>
@@ -4418,10 +4418,19 @@ device instead. It is off by default and needs no restart to switch.</p>
 <li>Energy Compass polls <code>GET http://&lt;host&gt;/api/ha/state</code> with <code>Authorization: Bearer &lt;token&gt;</code> at once and every 10 s
   (5 s timeout). The bound source entities (battery SOC, battery, PV, load and grid power, battery voltage
   and current, today's energy counters) are answered from that reading instead of from Solarman; a value the
-  device does not send reads as unavailable.</li>
+  device does not send reads as unavailable. Only a source bound as a whole entity is answered: one bound
+  through an <strong>attribute</strong> or a <strong>statistic_id</strong> is not overlaid and still reads the Solarman entity, so bind
+  such a source to a plain entity (or to a helper of your own) while the mode is on. Until the device's first
+  reading after the switch is turned on (or after a restart) the optimizer reports <code>calculating</code> with reason
+  <code>ems_device_pending</code> and keeps the retained plan, instead of <code>invalid_input</code>; it ends with the first
+  reading, or after 5 minutes without one.</li>
 <li>The native Deye executor stops with the runtime code and <code>reason_code</code> <code>ems_device</code> before any write, even
   when paused. Nothing calls <code>number.set_value</code>, <code>select.select_option</code> or <code>solarman.read_holding_registers</code>.
-  The blueprint engine's <code>energy_compass.controller_runtime</code> call is refused for the same reason.</li>
+  A run that is writing when the switch goes on stops at its next write with the same outcome; the dropped
+  command is not counted as sent and the pass is not a failed one.
+  With the blueprint engine, its <code>energy_compass.controller_runtime</code> call is refused for the same reason: every
+  blueprint run ends there (one entry in the log and an error trace per trigger) until the mode is turned off,
+  when the blueprint controller works again.</li>
 <li>The device's control state is shown by the sensors above: <code>ems_control_state</code> (a device in fail-safe with
   control already disabled reads <code>stopping</code>; a value Energy Compass does not know reads <code>unknown</code> and its
   text is kept in the attribute <code>raw_state</code>; <code>failsafe_reason</code> and <code>control_enabled</code> are attributes),
