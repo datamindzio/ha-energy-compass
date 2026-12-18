@@ -274,6 +274,13 @@
             <tr><th scope="row"><a href="#deye_runtime">Deye controller runtime</a></th><td>Runtime code</td><td>What did the Deye controller last decide and confirm?</td></tr>
             <tr><th scope="row"><a href="#deye_pause">Pause inverter writes</a></th><td>On / off</td><td>Is every inverter write held?</td></tr>
             <tr><th scope="row"><a href="#grid_outage">Grid outage</a></th><td>On / off</td><td>Is the grid out, so the battery runs the house?</td></tr>
+            <tr><th scope="row"><a href="#ems_device">EMS device</a></th><td>On / off</td><td>Does an EMS device control the inverter instead of Energy Compass?</td></tr>
+            <tr><th scope="row"><a href="#ems_control_state">EMS device: control</a></th><td>Off / hold / plan / failsafe / stopping</td><td>What is the EMS device doing?</td></tr>
+            <tr><th scope="row"><a href="#ems_active_slot">EMS device: active slot</a></th><td>1–6</td><td>Which program slot is active on the device?</td></tr>
+            <tr><th scope="row"><a href="#ems_loop_state">EMS device: loop check</a></th><td>No data / ok / mismatch</td><td>Does the inverter do what the device commanded?</td></tr>
+            <tr><th scope="row"><a href="#ems_writes_today">EMS device: writes today</a></th><td>Count</td><td>How many inverter writes did the device make today?</td></tr>
+            <tr><th scope="row"><a href="#ems_write_limit">EMS device: daily write limit</a></th><td>Count</td><td>How many writes a day does the device allow itself?</td></tr>
+            <tr><th scope="row"><a href="#ems_connection">EMS device: connection</a></th><td>On / off</td><td>Does the EMS device answer?</td></tr>
           </tbody>
         </table>
       </section>
@@ -596,6 +603,48 @@
         <h3>Grid outage</h3>
         <p class="entity-meta"><code>grid_outage</code> · <span lang="pl">Awaria sieci</span> · Binary sensor (problem), only with the controller enabled and unavailable until a grid presence entity or phase voltage is read; either engine</p>
         <p>On while the grid is out: the grid presence entity (the option <code>grid_presence_entity</code>, else the Solarman <code>grid</code> binary sensor) or, when it cannot be read, the phase voltages (every numeric phase under 100 V) has reported it absent for <code>outage_enter_seconds</code> (15 s by default). It turns off after the grid has been present for <code>outage_stable_minutes</code> (5 min by default). Attributes: <code>since</code>, <code>lost_at</code>, <code>restored_pending_since</code>, <code>source</code> and <code>source_state</code>. With the native engine the controller writes the <code>BACKUP</code> state meanwhile (both battery currents at their caps, all programs Disabled) and the planner starts no solve: its status is <code>calculating</code> with reason <code>grid_outage</code> and the last plan stays published. The blueprint engine writes 0 A in <code>HOLD</code>, so rolling back to it loses the outage safety.</p>
+      </article>
+
+      <article id="ems_device">
+        <h3>EMS device</h3>
+        <p class="entity-meta"><code>ems_device</code> · <span lang="pl">Urządzenie EMS</span> · Switch, default off, unavailable until a host and token are saved (Configure → EMS device)</p>
+        <p>While on, an EMS device controls the inverter: Energy Compass writes nothing to it and does not read the Solarman stick (runtime code <code>ems_device</code>), and takes its readings from the device every 10 s. Turning it off hands the inverter back within 60 s. If the device gives no reading for 5 minutes a repair issue appears and Energy Compass still does not take over.</p>
+      </article>
+
+      <article id="ems_control_state">
+        <h3>EMS device: control</h3>
+        <p class="entity-meta"><code>ems_control_state</code> · <span lang="pl">Urządzenie EMS: sterowanie</span> · Sensor (<code>off</code>, <code>hold</code>, <code>plan</code>, <code>failsafe</code>, <code>stopping</code>), only while the mode is on</p>
+        <p>The control state reported by the device. Attributes: <code>failsafe_reason</code>, <code>control_enabled</code>, and <code>raw_state</code> when the device sent a value Energy Compass does not know (the state is then unknown).</p>
+      </article>
+
+      <article id="ems_active_slot">
+        <h3>EMS device: active slot</h3>
+        <p class="entity-meta"><code>ems_active_slot</code> · <span lang="pl">Urządzenie EMS: aktywny slot</span> · Sensor, only while the mode is on</p>
+        <p>The program slot (1–6) the device has active; unknown when the device reports none.</p>
+      </article>
+
+      <article id="ems_loop_state">
+        <h3>EMS device: loop check</h3>
+        <p class="entity-meta"><code>ems_loop_state</code> · <span lang="pl">Urządzenie EMS: kontrola pętli</span> · Sensor (<code>no_data</code>, <code>ok</code>, <code>no_charge</code>, <code>no_sell</code>, <code>grid_charging</code>), only while the mode is on</p>
+        <p>Whether the inverter does what the device commanded: <code>no_charge</code>, <code>no_sell</code> and <code>grid_charging</code> are mismatches.</p>
+      </article>
+
+      <article id="ems_writes_today">
+        <h3>EMS device: writes today</h3>
+        <p class="entity-meta"><code>ems_writes_today</code> · <span lang="pl">Urządzenie EMS: zapisy dziś</span> · Sensor (measurement), only while the mode is on</p>
+        <p>The number of inverter writes the device has made today.</p>
+      </article>
+
+      <article id="ems_write_limit">
+        <h3>EMS device: daily write limit</h3>
+        <p class="entity-meta"><code>ems_write_limit</code> · <span lang="pl">Urządzenie EMS: dzienny limit zapisów</span> · Sensor, only while the mode is on</p>
+        <p>The daily write limit of the device.</p>
+      </article>
+
+      <article id="ems_connection">
+        <h3>EMS device: connection</h3>
+        <p class="entity-meta"><code>ems_connection</code> · <span lang="pl">Urządzenie EMS: połączenie</span> · Binary sensor (connectivity, diagnostic), only while the mode is on</p>
+        <p>On after a good poll, off after a failed one. Attributes: <code>host</code>, <code>firmware_version</code>, <code>last_ok</code>, <code>last_error</code> (<code>timeout</code>, <code>cannot_connect</code>, <code>bad_token</code>, <code>bad_response</code>; absent after a good poll) and <code>inverter_state</code>. The token is never shown.</p>
       </article>
     </section>
 

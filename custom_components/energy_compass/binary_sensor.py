@@ -8,6 +8,7 @@ from homeassistant.util import dt as dt_util
 
 from . import controller_clock as clock
 from .controller_entity import DeyeGridOutageSensor
+from .ems_entities import EmsConnection
 from .entity import EnergyCompassEntity
 from .sources.bindings import parse_timestamp
 
@@ -21,6 +22,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
     controller = entry.runtime_data.controller
     if controller is not None:
         entities.append(DeyeGridOutageSensor(controller))
+    if entry.runtime_data.ems_device is not None:
+        entities.append(EmsConnection(entry.runtime_data.ems_device))
     async_add_entities(entities)
 
 

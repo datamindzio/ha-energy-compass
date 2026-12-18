@@ -932,7 +932,8 @@
           "show_expert": "Pokaż ustawienia eksperckie",
           "hide_expert": "Ukryj ustawienia eksperckie",
           "deye_controller": "Sterownik Deye",
-          "soc_estimator": "Źródło SOC baterii"
+          "soc_estimator": "Źródło SOC baterii",
+          "ems_device": "Urządzenie EMS"
         }
       },
       "currency_review": {
@@ -1206,6 +1207,18 @@
           "current_sign": "Znak prądu pakietu",
           "grid_sign": "Znak mocy sieci"
         }
+      },
+      "ems_device": {
+        "title": "Urządzenie EMS",
+        "description": "Gdy przełącznik „Urządzenie EMS” jest włączony, Energy Compass nie zapisuje nic do falownika i nie odpytuje sticka Solarman: odczyty bierze z urządzenia EMS, a falownikiem steruje samo urządzenie. Do czasu zapisu przez urządzenie falownik zachowuje ostatnie nastawy.\n\nPodaj adres urządzenia w sieci domowej i jego token API (43 znaki, generowany na urządzeniu). Zapis sprawdza połączenie raz.\n\nSam przełącznik jest na urządzeniu Energy Compass, w sekcji Sterowanie; jego zmiana nie wymaga tego formularza ani restartu.\n\n{status}",
+        "data": {
+          "host": "Adres urządzenia",
+          "token": "Token API"
+        },
+        "data_description": {
+          "host": "Adres IP albo nazwa hosta, np. 192.168.1.50 lub ems.local — bez http:// i bez ścieżki. Puste oba pola: usuwa zapisane ustawienia.",
+          "token": "Zostaw puste, aby zachować zapisany token."
+        }
       }
     },
     "error": {
@@ -1237,10 +1250,19 @@
       "controller_min_buffer_range": "Minimalny prąd bufora musi mieścić się między 0 a prądem maksymalnym i prądem zwolnienia.",
       "controller_outage_range": "Opóźnienie wykrycia awarii musi wynosić od 5 do 600 sekund, a czas stabilnej sieci od 1 do 120 minut.",
       "soc_estimator_capacity_mode": "Estymator SOC z liczników nie może działać, gdy falownik jest w trybie Capacity: w tym trybie falownik porównuje własne progi SOC programów z SOC z BMS. Najpierw przełącz tryb baterii falownika na Voltage albo zostaw encję SOC jako źródło SOC.",
-      "invalid_notify_target": "Cel powiadomień nie jest poprawną nazwą usługi notify ani encją notify."
+      "invalid_notify_target": "Cel powiadomień nie jest poprawną nazwą usługi notify ani encją notify.",
+      "ems_host_required": "Wpisz adres urządzenia.",
+      "ems_host_invalid": "To nie jest adres IP ani nazwa hosta. Wpisz sam adres, np. 192.168.1.50 — bez http://, portu i ścieżki.",
+      "ems_token_required": "Wpisz token API urządzenia.",
+      "ems_token_invalid": "Token ma 43 znaki: litery, cyfry, „-” i „_”. Skopiuj go w całości.",
+      "ems_bad_token": "Zły token — urządzenie go odrzuciło. Wygeneruj nowy token na urządzeniu i wklej go tutaj.",
+      "ems_cannot_connect": "Brak połączenia z urządzeniem pod tym adresem (czekano 5 s). Sprawdź adres i czy urządzenie jest włączone i w tej samej sieci.",
+      "ems_bad_response": "Pod tym adresem odpowiada coś innego niż urządzenie EMS albo jego oprogramowanie nie ma API dla Home Assistant. Sprawdź adres lub zaktualizuj urządzenie.",
+      "ems_clear_while_on": "Najpierw wyłącz przełącznik „Urządzenie EMS”, potem usuń ustawienia."
     },
     "abort": {
-      "site_not_registered": "Ta witryna została zapomniana w innym oknie; włącz ponownie Energy Atlas, aby zarejestrować nową."
+      "site_not_registered": "Ta witryna została zapomniana w innym oknie; włącz ponownie Energy Atlas, aby zarejestrować nową.",
+      "ems_nothing_to_save": "Nic nie zapisano: oba pola są puste."
     }
   },
   "entity": {
@@ -1567,6 +1589,54 @@
       },
       "soc_estimator": {
         "name": "Estymator SOC"
+      },
+      "ems_control_state": {
+        "name": "Urządzenie EMS: sterowanie",
+        "state": {
+          "off": "Wyłączone",
+          "hold": "Wstrzymane — bez zapisów",
+          "plan": "Wykonuje plan",
+          "failsafe": "Program bezpieczny",
+          "stopping": "Wyłączanie…"
+        },
+        "state_attributes": {
+          "failsafe_reason": {
+            "name": "Przyczyna programu bezpiecznego",
+            "state": {
+              "control_disabled": "sterowanie wyłączone",
+              "write_ineffective": "zapis nieskuteczny",
+              "no_plan": "brak planu",
+              "no_time": "brak czasu z NTP",
+              "clock_skew": "zegar falownika się rozjechał",
+              "plan_expired": "plan wygasł"
+            }
+          },
+          "control_enabled": {
+            "name": "Sterowanie włączone na urządzeniu"
+          },
+          "raw_state": {
+            "name": "Nieznany stan z urządzenia"
+          }
+        }
+      },
+      "ems_active_slot": {
+        "name": "Urządzenie EMS: aktywny slot"
+      },
+      "ems_loop_state": {
+        "name": "Urządzenie EMS: kontrola pętli",
+        "state": {
+          "no_data": "Brak danych",
+          "ok": "OK",
+          "no_charge": "Rozbieżność: brak ładowania",
+          "no_sell": "Rozbieżność: brak sprzedaży",
+          "grid_charging": "Rozbieżność: ładowanie z sieci"
+        }
+      },
+      "ems_writes_today": {
+        "name": "Urządzenie EMS: zapisy dziś"
+      },
+      "ems_write_limit": {
+        "name": "Urządzenie EMS: dzienny limit zapisów"
       }
     },
     "select": {
@@ -1591,6 +1661,9 @@
       },
       "deye_pause": {
         "name": "Wstrzymaj zapisy do falownika"
+      },
+      "ems_device": {
+        "name": "Urządzenie EMS"
       }
     },
     "binary_sensor": {
@@ -1648,6 +1721,32 @@
             "name": "Stan źródła"
           }
         }
+      },
+      "ems_connection": {
+        "name": "Urządzenie EMS: połączenie",
+        "state_attributes": {
+          "host": {
+            "name": "Adres"
+          },
+          "firmware_version": {
+            "name": "Oprogramowanie"
+          },
+          "last_ok": {
+            "name": "Ostatni udany odczyt"
+          },
+          "last_error": {
+            "name": "Ostatni błąd",
+            "state": {
+              "timeout": "Brak odpowiedzi w 5 s",
+              "cannot_connect": "Brak połączenia",
+              "bad_token": "Urządzenie odrzuciło token",
+              "bad_response": "Niepoprawna odpowiedź urządzenia"
+            }
+          },
+          "inverter_state": {
+            "name": "Stan odczytu falownika"
+          }
+        }
       }
     }
   },
@@ -1695,6 +1794,10 @@
     "notify_blueprint_suppressed": {
       "title": "Automatyzacja z blueprintu powiadomień nic nie wysyła",
       "description": "Powiadomienia wysyła teraz Energy Compass, więc {automation} niczego nie wysyła. Usuń ją razem z pięcioma pomocnikami."
+    },
+    "ems_device_unreachable": {
+      "title": "Urządzenie EMS nie odpowiada",
+      "description": "Energy Compass nie dostał odczytu z urządzenia EMS ({host}) od {since}: {error}. Odczyty z urządzenia są niedostępne.\n\nEnergy Compass nadal nie pisze do falownika i nie odpytuje sticka — nie przejmuje sterowania samodzielnie. Jeśli urządzenie działa, dalej steruje falownikiem.\n\nSprawdź zasilanie i Wi-Fi urządzenia, adres i token (Konfiguruj → Urządzenie EMS). Zgłoszenie zniknie po pierwszym udanym odczycie.\n\nUwaga: wyłączenie przełącznika „Urządzenie EMS” oddaje sterowanie Energy Compass w ciągu 60 s. Zrób to tylko, gdy sterowanie na urządzeniu jest wyłączone albo urządzenie jest odłączone od falownika — inaczej dwa systemy będą zapisywać do falownika."
     }
   },
   "services": {
@@ -1793,6 +1896,9 @@
     },
     "notify_entry_not_found": {
       "message": "Wpis Energy Compass {entry} nie jest wczytany."
+    },
+    "ems_device": {
+      "message": "Tryb „Urządzenie EMS” jest włączony: Energy Compass nie zapisuje falownika. Wyłącz automatyzację z blueprintu, która wywołała tę usługę."
     }
   },
   "selector": {

@@ -3,6 +3,7 @@
 from homeassistant.components.switch import SwitchEntity
 
 from .controller_entity import DeyeControllerEntity
+from .ems_entities import EmsDeviceSwitch
 from .entity import EnergyCompassEntity
 from .settings import NIGHT_WINDOW, merged_configuration
 
@@ -19,6 +20,8 @@ NIGHT_ATTRIBUTES = (
 
 async def async_setup_entry(hass, entry, async_add_entities):
     entities = [NightBalancingSwitch(entry.runtime_data, "night_balancing")]
+    if entry.runtime_data.ems_device is not None:
+        entities.append(EmsDeviceSwitch(entry.runtime_data.ems_device))
     controller = entry.runtime_data.controller
     if controller is not None and controller.engine == "native":
         entities.append(DeyePauseSwitch(controller))

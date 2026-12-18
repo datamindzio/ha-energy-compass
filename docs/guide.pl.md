@@ -918,6 +918,13 @@ witryny), bez restartu jego kolejki wysyłki. **Rekonfiguracja** zawsze przeład
 | `sensor.<name>_deye_controller_runtime` | Deye controller runtime | Stan pracy sterownika Deye | kod przebiegu; tylko przy włączonym sterowniku |
 | `switch.<name>_deye_pause` | Pause inverter writes | Wstrzymaj zapisy do falownika | `on` / `off`; tylko przy silniku natywnym |
 | `binary_sensor.<name>_grid_outage` | Grid outage | Awaria sieci | `on` / `off` (problem); tylko przy włączonym sterowniku, a niedostępny, dopóki nie da się odczytać encji obecności sieci ani napięcia fazy ([Awaria sieci](#awaria-sieci)) |
+| `switch.<name>_ems_device` | EMS device | Urządzenie EMS | `on` / `off`, domyślnie `off`; niedostępny, dopóki nie zapisano adresu i tokenu; [tryb urządzenia EMS](#tryb-urządzenia-ems) |
+| `sensor.<name>_ems_control_state` | EMS device: control | Urządzenie EMS: sterowanie | `off` / `hold` / `plan` / `failsafe` / `stopping`; tylko przy włączonym trybie ([tryb urządzenia EMS](#tryb-urządzenia-ems)) |
+| `sensor.<name>_ems_active_slot` | EMS device: active slot | Urządzenie EMS: aktywny slot | aktywny slot programu urządzenia 1–6; tylko przy włączonym trybie |
+| `sensor.<name>_ems_loop_state` | EMS device: loop check | Urządzenie EMS: kontrola pętli | `no_data` / `ok` / `no_charge` / `no_sell` / `grid_charging`; tylko przy włączonym trybie |
+| `sensor.<name>_ems_writes_today` | EMS device: writes today | Urządzenie EMS: zapisy dziś | zapisy urządzenia do falownika dzisiaj; tylko przy włączonym trybie |
+| `sensor.<name>_ems_write_limit` | EMS device: daily write limit | Urządzenie EMS: dzienny limit zapisów | dzienny limit zapisów urządzenia; tylko przy włączonym trybie |
+| `binary_sensor.<name>_ems_connection` | EMS device: connection | Urządzenie EMS: połączenie | `on` po udanym odczycie, `off` po nieudanym (łączność, diagnostyczny); tylko przy włączonym trybie |
 
 Cena zakupu i sprzedaży teraz to `buy_per_kwh` i `sell_per_kwh` z wiersza `plan.intervals`, którego
 [początek, koniec) zawiera bieżący czas, niezależnie od źródła ceny (stała, encja, prognoza jak RCE czy
@@ -2762,6 +2769,7 @@ Assistant (po polsku dla `pl`, w pozostałych przypadkach po angielsku); teksty 
 | `plan_revoked` | zaakceptowana generacja została unieważniona po błędzie |
 | `grid_outage` | sieci nie ma, a stan to `BACKUP`: oba prądy na limitach, ładowanie z sieci 0 A, wszystkie programy Disabled |
 | `plan_sources` | Alert jest włączony albo publikacja nie jest gotowa |
+| `ems_device` | włączony jest [tryb urządzenia EMS](#tryb-urządzenia-ems): sterownik nic nie zapisuje i nie czyta rejestrów; falownikiem steruje urządzenie |
 | `battery_params` | zaakceptowany plan nie ma parametrów baterii |
 | `plan_expired` | pierwotny termin ważności minął albo żaden przedział nie obejmuje teraz |
 | `plan_malformed` | przedział z brakującymi lub błędnymi wartościami; wymagany nowy plan |
@@ -2933,6 +2941,50 @@ Flaga wstrzymania jest zerowana, gdy silnik wraca na `blueprint`.
 Ostrzeżenie: blueprint (zamrożony na 0.1.38) zapisuje 0 A jako limit prądu baterii w `HOLD` i nie ma stanu awarii
 sieci, więc wycofanie traci [zabezpieczenie na czas awarii sieci](#awaria-sieci): w trakcie awarii bateria może zostać
 odłączona od domu. Na instalacji, która może stracić sieć, zostań przy silniku natywnym.
+
+### Tryb urządzenia EMS
+
+Opcjonalny tryb dla domu z **urządzeniem EMS** (osobnym urządzeniem w sieci domowej, które samo steruje
+falownikiem). Gdy tryb jest włączony, Energy Compass oddaje falownik urządzeniu: niczego nie zapisuje do
+falownika, nie odpytuje sticka Solarman, a odczyty bierze z urządzenia. Domyślnie jest wyłączony, a jego
+przełączenie nie wymaga restartu.
+
+Konfiguracja:
+
+1. Otwórz **Ustawienia → Urządzenia i usługi → Energy Compass → Konfiguruj → Urządzenie EMS** i wpisz adres
+   urządzenia (adres IP albo nazwa hosta, bez `http://`, portu i ścieżki) oraz jego token API (43 znaki
+   generowane na urządzeniu; początkowe `Bearer ` jest usuwane). Zapis sprawdza połączenie raz i nie
+   przeładowuje wpisu; pusty token zachowuje zapisany, a oba pola puste usuwają ustawienia (odmowa, gdy
+   przełącznik jest włączony). Token nie jest nigdzie pokazywany ani nie trafia do atrybutów, diagnostyki
+   ani zgłoszeń w Naprawach.
+2. Włącz przełącznik **Urządzenie EMS** (`switch.<name>_ems_device`) na urządzeniu Energy Compass. Jest
+   niedostępny, dopóki nie zapisano adresu i tokenu. Jego stan przetrwa restart w osobnym magazynie, nie w
+   opcjach.
+
+Gdy przełącznik jest włączony:
+
+- Energy Compass odpytuje `GET http://<host>/api/ha/state` z nagłówkiem `Authorization: Bearer <token>` od razu i co
+  10 s (limit 5 s). Powiązane encje źródłowe (SOC baterii, moc baterii, PV, domu i sieci, napięcie i prąd
+  baterii, dzisiejsze liczniki energii) odpowiadają wartościami z tego odczytu, nie z Solarman; wartość,
+  której urządzenie nie przysłało, jest niedostępna.
+- Natywny wykonawca Deye kończy przebieg kodem i `reason_code` `ems_device` przed jakimkolwiek zapisem, także gdy
+  jest wstrzymany. Nic nie wywołuje `number.set_value`, `select.select_option` ani
+  `solarman.read_holding_registers`. Wywołanie `energy_compass.controller_runtime` przez silnik blueprintu jest z
+  tego samego powodu odrzucane.
+- Stan sterowania urządzenia pokazują powyższe czujniki: `ems_control_state` (urządzenie w trybie awaryjnym z
+  już wyłączonym sterowaniem pokazuje `stopping`; nieznana wartość daje `unknown`, a jej tekst jest w atrybucie
+  `raw_state`; `failsafe_reason` i `control_enabled` to atrybuty), `ems_active_slot`, `ems_loop_state`,
+  `ems_writes_today` i `ems_write_limit`, a do tego diagnostyczny `ems_connection` z atrybutami `host`,
+  `firmware_version`, `last_ok`, `last_error` (`timeout`, `cannot_connect`, `bad_token`, `bad_response`; brak po
+  udanym odczycie) i `inverter_state`. Czujniki są nieznane do pierwszej odpowiedzi, a niedostępne po
+  wyłączeniu przełącznika lub utracie urządzenia.
+- Jeśli urządzenie nie daje odczytu przez 5 minut, pojawia się zgłoszenie „Urządzenie EMS nie odpowiada”, a
+  odczyty stają się niedostępne. Energy Compass **nie** przejmuje sterowania samodzielnie, bo urządzenie może
+  nadal sterować falownikiem; zgłoszenie znika po pierwszym udanym odczycie.
+
+Wyłączenie przełącznika zamyka bramkę od razu i oddaje falownik Energy Compass w ciągu 60 s: następuje
+kolejny przebieg sterownika i odczyt z Solarman. Wyłączaj go tylko wtedy, gdy urządzenie nie steruje już
+falownikiem, bo inaczej zapisują do niego dwa systemy.
 
 ### Przykładowe dashboardy
 

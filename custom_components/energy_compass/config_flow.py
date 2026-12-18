@@ -38,6 +38,16 @@ from .detect import (
     option_label,
 )
 from .detect_ha import async_detection_snapshot
+from .ems_device import (
+    async_fetch,
+    host_valid,
+    normalize_host,
+    normalize_token,
+    token_valid,
+)
+from .ems_device import (
+    stored as ems_stored,
+)
 from .engine.models import InputError, SolveError
 from .engine.optimize import solve
 from .flow_schema import (
@@ -474,6 +484,7 @@ class Editor(SocEstimatorFlow, SourceEditor):
             # ADR-0019 §2: Atlas settings live in the options flow only, never in
             # setup or reconfigure.
             menu_options.append("deye_controller")
+            menu_options.append("ems_device")
             menu_options.append("energy_atlas")
             from .atlas.storage import is_registered
 
@@ -497,6 +508,84 @@ class Editor(SocEstimatorFlow, SourceEditor):
     async def async_step_hide_expert(self, user_input=None):
         self._show_expert = False
         return await self.async_step_menu()
+
+    def _ems_saved(self, device):
+        """No reload: the poller reads the saved settings, the entities refresh."""
+        if self.config_entry.state is config_entries.ConfigEntryState.LOADED:
+            self.automatic_reload = False
+        if device is not None:
+            # After the flow has stored the options (it does so when this step returns).
+            self.hass.loop.call_soon(device.options_saved)
+
+    async def async_step_ems_device(self, user_input=None):
+        """Host and token of the EMS device; the "EMS device" switch turns the mode on.
+
+        Saving never reloads the entry: the next poll uses the new settings. Opening the
+        step makes no request; submitting makes exactly one.
+        """
+        current = self.config_entry.options.get("ems_device")
+        saved = ems_stored(self.config_entry.options)
+        runtime_data = getattr(self.config_entry, "runtime_data", None)
+        device = getattr(runtime_data, "ems_device", None)
+        errors: dict[str, str] = {}
+        host_text = saved[0] if saved else ""
+        if user_input is not None:
+            host_text = normalize_host(user_input.get("host", ""))
+            typed = normalize_token(user_input.get("token", ""))
+            if not host_text and not typed:
+                if saved is None and not current:
+                    return self.async_abort(reason="ems_nothing_to_save")
+                if device is not None and device.enabled:
+                    errors["base"] = "ems_clear_while_on"
+                else:
+                    options = dict(self.config_entry.options)
+                    options.pop("ems_device", None)
+                    self._ems_saved(device)
+                    return self.async_create_entry(title="", data=options)
+            elif not host_text:
+                errors["host"] = "ems_host_required"
+            elif not host_valid(host_text):
+                errors["host"] = "ems_host_invalid"
+            elif not typed and saved is None:
+                errors["token"] = "ems_token_required"
+            elif typed and not token_valid(typed):
+                errors["token"] = "ems_token_invalid"
+            else:
+                token = typed or saved[1]
+                _body, problem = await async_fetch(self.hass, host_text, token)
+                if problem == "bad_token":
+                    errors["token"] = "ems_bad_token"
+                elif problem in ("timeout", "cannot_connect"):
+                    errors["host"] = "ems_cannot_connect"
+                elif problem is not None:
+                    errors["base"] = "ems_bad_response"
+                else:
+                    self._ems_saved(device)
+                    return self.async_create_entry(
+                        title="",
+                        data={
+                            **self.config_entry.options,
+                            "ems_device": {"host": host_text, "token": token},
+                        },
+                    )
+        status = device.status() if device is not None else ""
+        return self.async_show_form(
+            step_id="ems_device",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        "host", description={"suggested_value": host_text}
+                    ): selector.TextSelector(),
+                    vol.Optional("token"): selector.TextSelector(
+                        selector.TextSelectorConfig(
+                            type=selector.TextSelectorType.PASSWORD
+                        )
+                    ),
+                }
+            ),
+            errors=errors,
+            description_placeholders={"status": status},
+        )
 
     async def async_step_deye_controller(self, user_input=None):
         """Enable the integration-owned Deye controller and pick its Solarman device.

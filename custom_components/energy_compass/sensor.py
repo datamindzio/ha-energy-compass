@@ -11,6 +11,13 @@ from homeassistant.util import dt as dt_util
 
 from .balance_tracker import SENSOR_STATES
 from .controller_entity import DeyeControllerSensor, DeyeRuntimeSensor
+from .ems_entities import (
+    EmsActiveSlot,
+    EmsControlState,
+    EmsLoopState,
+    EmsWriteLimit,
+    EmsWritesToday,
+)
 from .entity import (
     EnergyCompassEntity,
     next_change,
@@ -78,6 +85,14 @@ async def async_setup_entry(hass, entry, async_add_entities):
         entities.append(SocEstimatorSensor(entry.runtime_data))
     if (controller := entry.runtime_data.controller) is not None:
         entities += [DeyeControllerSensor(controller), DeyeRuntimeSensor(controller)]
+    if (device := entry.runtime_data.ems_device) is not None:
+        entities += [
+            EmsControlState(device),
+            EmsActiveSlot(device),
+            EmsLoopState(device),
+            EmsWritesToday(device),
+            EmsWriteLimit(device),
+        ]
     async_add_entities(entities)
 
 

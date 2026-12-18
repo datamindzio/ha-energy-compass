@@ -191,8 +191,12 @@ def entity_ids(config: dict) -> set[str]:
     return result
 
 
-def snapshot(hass, config: dict) -> dict:
-    """Copy source attributes so executor work never touches live HA state."""
+def snapshot(hass, config: dict, read=None) -> dict:
+    """Copy source attributes so executor work never touches live HA state.
+
+    `read` replaces `hass.states.get` (the EMS device mode answers bound entities).
+    """
+    get = read or hass.states.get
     return {
         entity_id: {
             "state": state.state,
@@ -202,5 +206,5 @@ def snapshot(hass, config: dict) -> dict:
             "last_changed": state.last_changed.isoformat(),
         }
         for entity_id in entity_ids(config)
-        if (state := hass.states.get(entity_id)) is not None
+        if (state := get(entity_id)) is not None
     }

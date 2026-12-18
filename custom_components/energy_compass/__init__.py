@@ -8,6 +8,7 @@ from homeassistant.helpers import config_validation as cv
 from .controller_ha import DeyeController, async_auto_enable, process_session
 from .controller_services import async_register as async_register_controller_services
 from .coordinator import EnergyCompassCoordinator
+from .ems_device import EmsDevice
 from .notifications_ha import STORE_KEY, WindowNotifier
 from .notifications_ha import (
     async_register_services as async_register_notification_services,
@@ -82,6 +83,9 @@ async def async_setup_entry(hass, entry) -> bool:
     coordinator = EnergyCompassCoordinator(hass, entry)
     entry.runtime_data = coordinator
     try:
+        # First: the controller's snapshot and the coordinator's first read need the mode.
+        coordinator.ems_device = EmsDevice(hass, entry, coordinator)
+        await coordinator.ems_device.async_start()
         if (entry.options.get("controller") or {}).get("enabled"):
             coordinator.controller = DeyeController(hass, entry, coordinator)
             await coordinator.controller.async_start()
@@ -108,6 +112,8 @@ async def async_setup_entry(hass, entry) -> bool:
         if coordinator.atlas is not None:
             await coordinator.atlas.async_stop()
         await coordinator.async_stop()
+        if coordinator.ems_device is not None:
+            await coordinator.ems_device.async_stop()
         raise
     _raise_legacy_notice(hass)
     return True
@@ -126,6 +132,9 @@ async def async_unload_entry(hass, entry) -> bool:
         if coordinator.atlas is not None:
             await coordinator.atlas.async_stop()
         await coordinator.async_stop()
+        if coordinator.ems_device is not None:
+            await coordinator.ems_device.async_stop()
+            coordinator.ems_device = None
         return True
     return False
 
@@ -152,6 +161,8 @@ async def async_remove_entry(hass, entry) -> None:
         ir.async_delete_issue(hass, DOMAIN, ENGINE_LEGACY_ISSUE)
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.controller").async_remove()
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.balance_top").async_remove()
+    await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.ems_device").async_remove()
+    ir.async_delete_issue(hass, DOMAIN, f"ems_device_unreachable_{entry.entry_id}")
     await Store(
         hass, 1, STORE_KEY.format(domain=DOMAIN, entry_id=entry.entry_id)
     ).async_remove()

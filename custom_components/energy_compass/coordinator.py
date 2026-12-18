@@ -155,6 +155,8 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         self.controller = None
         # Set by async_setup_entry for every entry (window notifications, DD-5).
         self.notifier = None
+        # Set by async_setup_entry for every entry ("EMS device" mode, S-023).
+        self.ems_device = None
         # Serializes async_apply_atlas against itself (ADR-0019 §B3, amendment T-411):
         # a save that starts a new bridge must fully stop the old one first.
         self._atlas_lock = asyncio.Lock()
@@ -326,7 +328,9 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
     def _observe_balance_evidence(self, sources, values, now):
         """One reading of the top-of-charge evidence for the balance hold."""
         max_age = values.get("soc_max_age_seconds", 600)
-        voltage, discharging, tapered = read_evidence(self.hass, sources, now, max_age)
+        voltage, discharging, tapered = read_evidence(
+            self._state_reader(), sources, now, max_age
+        )
         data = self.data or {}
         active = run_end = None
         if data.get("intervals") and (data.get("valid") or data.get("refreshing")):
@@ -668,7 +672,7 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         self._inputs_valid_until = None
         config = rebind_configuration(self.hass, merged_configuration(self.entry))
         self.configuration = config
-        states = snapshot(self.hass, config)
+        states = snapshot(self.hass, config, self.read_state)
         now = dt_util.utcnow()
         if (view := self.soc_estimator.view()) is not None and counter_mode(config):
             states[ESTIMATE_KEY] = view
@@ -822,6 +826,29 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             "calculations_since_load": self._calculations,
             "grid_outage_hold": self.grid_outage,
         }
+
+    def _state_reader(self):
+        """`hass` as far as source readers use it: only `states.get`."""
+        device = self.ems_device
+        return (
+            device.hass_view() if device is not None and device.enabled else self.hass
+        )
+
+    def read_state(self, entity_id):
+        """The state of a source entity: the EMS device's reading while that mode is on."""
+        device = self.ems_device
+        if device is not None and device.enabled:
+            return device.read_state(entity_id)
+        return self.hass.states.get(entity_id)
+
+    @callback
+    def async_ems_device_changed(self):
+        """The device's readings or the mode changed: read the sources again."""
+        device = self.ems_device
+        if self._closed or device is None or not device.drives_sources():
+            return
+        self._source_changed(None)
+        self.soc_estimator.tick()
 
     @callback
     def _source_changed(self, event):
