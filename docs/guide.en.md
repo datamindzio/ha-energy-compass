@@ -902,6 +902,13 @@ reloads.
 | `sensor.<name>_deye_controller_runtime` | Deye controller runtime | Stan pracy sterownika Deye | runtime code; only with the controller enabled |
 | `switch.<name>_deye_pause` | Pause inverter writes | Wstrzymaj zapisy do falownika | `on` / `off`; only with the native engine |
 | `binary_sensor.<name>_grid_outage` | Grid outage | Awaria sieci | `on` / `off` (problem); only with the controller enabled, and unavailable until a grid presence entity or phase voltage is read ([Grid outage](#grid-outage)) |
+| `switch.<name>_ems_device` | EMS device | Urządzenie EMS | `on` / `off`, default `off`; unavailable until a host and token are saved; [EMS device mode](#ems-device-mode) |
+| `sensor.<name>_ems_control_state` | EMS device: control | Urządzenie EMS: sterowanie | `off` / `hold` / `plan` / `failsafe` / `stopping`; only while the mode is on ([EMS device mode](#ems-device-mode)) |
+| `sensor.<name>_ems_active_slot` | EMS device: active slot | Urządzenie EMS: aktywny slot | the device's active program slot 1–6; only while the mode is on |
+| `sensor.<name>_ems_loop_state` | EMS device: loop check | Urządzenie EMS: kontrola pętli | `no_data` / `ok` / `no_charge` / `no_sell` / `grid_charging`; only while the mode is on |
+| `sensor.<name>_ems_writes_today` | EMS device: writes today | Urządzenie EMS: zapisy dziś | the device's inverter writes today; only while the mode is on |
+| `sensor.<name>_ems_write_limit` | EMS device: daily write limit | Urządzenie EMS: dzienny limit zapisów | the device's daily write limit; only while the mode is on |
+| `binary_sensor.<name>_ems_connection` | EMS device: connection | Urządzenie EMS: połączenie | `on` after a good poll, `off` after a failed one (connectivity, diagnostic); only while the mode is on |
 
 Buy and sell price now read `buy_per_kwh` and `sell_per_kwh` of the `plan.intervals` row whose
 [start, end) contains the current time, whatever the price source (fixed, entity, forecast such as RCE or
@@ -2721,6 +2728,7 @@ the Home Assistant language (Polish for `pl`, English otherwise); the blueprint 
 | `plan_revoked` | the accepted generation was revoked after an error |
 | `grid_outage` | the grid is out and the state is `BACKUP`: both currents at their caps, grid charge 0 A, every program Disabled |
 | `plan_sources` | an Alert is on or the publication is not ready |
+| `ems_device` | the [EMS device mode](#ems-device-mode) is on: the controller writes nothing and reads no register; the device controls the inverter |
 | `battery_params` | the accepted plan has no battery parameters |
 | `plan_expired` | the original validity ended or no interval covers now |
 | `plan_malformed` | an interval has missing or invalid values; a new plan is required |
@@ -2893,6 +2901,49 @@ choose the mode. A paused flag is cleared when the engine returns to `blueprint`
 Warning: the blueprint (frozen at 0.1.38) writes 0 A as the battery current limit in `HOLD` and has no outage
 state, so a rollback loses the [grid outage safety](#grid-outage): during an outage the battery may be disconnected
 from the house. Stay on the native engine on a site that can lose the grid.
+
+### EMS device mode
+
+An optional mode for a household that has an **EMS device** (a separate unit on the home network that
+controls the inverter itself). While the mode is on, Energy Compass hands the inverter over to the device:
+it writes nothing to the inverter and does not read the Solarman stick, and it takes its readings from the
+device instead. It is off by default and needs no restart to switch.
+
+Setting it up:
+
+1. Open **Settings → Devices & services → Energy Compass → Configure → EMS device** and enter the device's
+   address (an IP address or host name, no `http://`, port or path) and its API token (43 characters
+   generated on the device; a leading `Bearer ` is removed). Saving checks the connection once and does not
+   reload the entry; an empty token keeps the stored one, and both fields empty remove the settings (refused
+   while the switch is on). The token is never shown again and is not part of any attribute, diagnostic or
+   repair issue.
+2. Turn on the switch **EMS device** (`switch.<name>_ems_device`) on the Energy Compass device. It is
+   unavailable until a host and token are saved. Its state is kept across restarts in its own store, not in
+   the options.
+
+While the switch is on:
+
+- Energy Compass polls `GET http://<host>/api/ha/state` with `Authorization: Bearer <token>` at once and every 10 s
+  (5 s timeout). The bound source entities (battery SOC, battery, PV, load and grid power, battery voltage
+  and current, today's energy counters) are answered from that reading instead of from Solarman; a value the
+  device does not send reads as unavailable.
+- The native Deye executor stops with the runtime code and `reason_code` `ems_device` before any write, even
+  when paused. Nothing calls `number.set_value`, `select.select_option` or `solarman.read_holding_registers`.
+  The blueprint engine's `energy_compass.controller_runtime` call is refused for the same reason.
+- The device's control state is shown by the sensors above: `ems_control_state` (a device in fail-safe with
+  control already disabled reads `stopping`; a value Energy Compass does not know reads `unknown` and its
+  text is kept in the attribute `raw_state`; `failsafe_reason` and `control_enabled` are attributes),
+  `ems_active_slot`, `ems_loop_state`, `ems_writes_today` and `ems_write_limit`, plus the diagnostic
+  `ems_connection` with the attributes `host`, `firmware_version`, `last_ok`, `last_error` (`timeout`,
+  `cannot_connect`, `bad_token`, `bad_response`; absent after a good poll) and `inverter_state`. The sensors
+  are unknown until the first answer and unavailable after the switch is turned off or the device is lost.
+- If the device gives no reading for 5 minutes, the repair issue "The EMS device does not answer" appears and
+  the readings turn unavailable. Energy Compass does **not** take control back by itself, because the device
+  may still be driving the inverter; it clears with the first good reading.
+
+Turning the switch off closes the gate at once and hands the inverter back to Energy Compass within 60 s: the
+next controller run, and Solarman reading, follow. Turn it off only when the device no longer controls the
+inverter, otherwise two systems write to it.
 
 ### Dashboard examples
 

@@ -17,6 +17,7 @@ NEW = {
     "blueprint_active",
     "run_failed",
     "grid_outage",
+    "ems_device",
 }
 CODES = (*texts.REASONS, *texts.STOPS, *texts.WARNINGS)
 
@@ -54,6 +55,7 @@ def test_the_reason_codes_are_the_documented_ones():
         "blueprint_active",
         "run_failed",
         "grid_outage",
+        "ems_device",
     )
 
 

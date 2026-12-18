@@ -504,7 +504,12 @@ class SocEstimator:
 
     def _state_number(self, source, kind) -> tuple[float, datetime] | None:
         binding = source if isinstance(source, EntityBinding) else EntityBinding(source)
-        state = self.hass.states.get(binding.entity_id)
+        read = (
+            self.coordinator.read_state
+            if self.coordinator is not None
+            else self.hass.states.get
+        )
+        state = read(binding.entity_id)
         if state is None or state.state in _UNAVAILABLE:
             return None
         raw = (

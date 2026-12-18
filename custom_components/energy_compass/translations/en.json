@@ -932,7 +932,8 @@
           "show_expert": "Show expert settings",
           "hide_expert": "Hide expert settings",
           "deye_controller": "Deye controller",
-          "soc_estimator": "Battery SOC source"
+          "soc_estimator": "Battery SOC source",
+          "ems_device": "EMS device"
         }
       },
       "currency_review": {
@@ -1206,6 +1207,18 @@
           "current_sign": "Pack current sign",
           "grid_sign": "Grid power sign"
         }
+      },
+      "ems_device": {
+        "title": "EMS device",
+        "description": "When the “EMS device” switch is on, Energy Compass writes nothing to the inverter and does not poll the Solarman stick: it reads from the EMS device, and the device itself controls the inverter. Until the device writes, the inverter keeps its last settings.\n\nEnter the device's address on your home network and its API token (43 characters, generated on the device). Saving checks the connection once.\n\nThe switch itself is on the Energy Compass device, in the Controls section; changing it needs neither this form nor a restart.\n\n{status}",
+        "data": {
+          "host": "Device address",
+          "token": "API token"
+        },
+        "data_description": {
+          "host": "IP address or host name, e.g. 192.168.1.50 or ems.local — no http:// and no path. Both fields empty: removes the stored settings.",
+          "token": "Leave empty to keep the stored token."
+        }
       }
     },
     "error": {
@@ -1237,10 +1250,19 @@
       "controller_min_buffer_range": "The minimum buffer current must be between 0 and the maximum and relinquish currents.",
       "controller_outage_range": "The outage detection delay must be 5 to 600 seconds and the stable time 1 to 120 minutes.",
       "soc_estimator_capacity_mode": "The counter SOC estimator cannot be used while the inverter is in Capacity mode: in that mode the inverter compares its own program SOC thresholds with the BMS SOC. Switch the inverter battery mode to Voltage first, or keep an SOC entity as the SOC source.",
-      "invalid_notify_target": "A notification target is not a valid notify service name or notify entity."
+      "invalid_notify_target": "A notification target is not a valid notify service name or notify entity.",
+      "ems_host_required": "Enter the device address.",
+      "ems_host_invalid": "This is not an IP address or host name. Enter the address only, e.g. 192.168.1.50 — no http://, port or path.",
+      "ems_token_required": "Enter the device's API token.",
+      "ems_token_invalid": "The token is 43 characters: letters, digits, “-” and “_”. Copy all of it.",
+      "ems_bad_token": "Wrong token — the device rejected it. Generate a new token on the device and paste it here.",
+      "ems_cannot_connect": "No connection to the device at this address (waited 5 s). Check the address and that the device is on and on the same network.",
+      "ems_bad_response": "Something other than the EMS device answers at this address, or its firmware has no Home Assistant API. Check the address or update the device.",
+      "ems_clear_while_on": "Turn the “EMS device” switch off first, then remove the settings."
     },
     "abort": {
-      "site_not_registered": "This site was forgotten in another window; re-enable Energy Atlas to register a new one."
+      "site_not_registered": "This site was forgotten in another window; re-enable Energy Atlas to register a new one.",
+      "ems_nothing_to_save": "Nothing saved: both fields are empty."
     }
   },
   "entity": {
@@ -1567,6 +1589,54 @@
       },
       "soc_estimator": {
         "name": "SOC estimator"
+      },
+      "ems_control_state": {
+        "name": "EMS device: control",
+        "state": {
+          "off": "Off",
+          "hold": "Held — no writes",
+          "plan": "Running the plan",
+          "failsafe": "Fail-safe program",
+          "stopping": "Stopping…"
+        },
+        "state_attributes": {
+          "failsafe_reason": {
+            "name": "Fail-safe reason",
+            "state": {
+              "control_disabled": "control disabled",
+              "write_ineffective": "write ineffective",
+              "no_plan": "no plan",
+              "no_time": "no NTP time",
+              "clock_skew": "inverter clock drifted",
+              "plan_expired": "plan expired"
+            }
+          },
+          "control_enabled": {
+            "name": "Control enabled on the device"
+          },
+          "raw_state": {
+            "name": "Unknown state from the device"
+          }
+        }
+      },
+      "ems_active_slot": {
+        "name": "EMS device: active slot"
+      },
+      "ems_loop_state": {
+        "name": "EMS device: loop check",
+        "state": {
+          "no_data": "No data",
+          "ok": "OK",
+          "no_charge": "Mismatch: not charging",
+          "no_sell": "Mismatch: not selling",
+          "grid_charging": "Mismatch: charging from the grid"
+        }
+      },
+      "ems_writes_today": {
+        "name": "EMS device: writes today"
+      },
+      "ems_write_limit": {
+        "name": "EMS device: daily write limit"
       }
     },
     "select": {
@@ -1591,6 +1661,9 @@
       },
       "deye_pause": {
         "name": "Pause inverter writes"
+      },
+      "ems_device": {
+        "name": "EMS device"
       }
     },
     "binary_sensor": {
@@ -1648,6 +1721,32 @@
             "name": "Source state"
           }
         }
+      },
+      "ems_connection": {
+        "name": "EMS device: connection",
+        "state_attributes": {
+          "host": {
+            "name": "Address"
+          },
+          "firmware_version": {
+            "name": "Firmware"
+          },
+          "last_ok": {
+            "name": "Last successful reading"
+          },
+          "last_error": {
+            "name": "Last error",
+            "state": {
+              "timeout": "No answer within 5 s",
+              "cannot_connect": "No connection",
+              "bad_token": "The device rejected the token",
+              "bad_response": "Invalid answer from the device"
+            }
+          },
+          "inverter_state": {
+            "name": "Inverter reading state"
+          }
+        }
       }
     }
   },
@@ -1695,6 +1794,10 @@
     "notify_blueprint_suppressed": {
       "title": "Notification blueprint automation sends nothing",
       "description": "Energy Compass sends the notifications now, so {automation} sends nothing. Delete it and its five helpers."
+    },
+    "ems_device_unreachable": {
+      "title": "The EMS device does not answer",
+      "description": "Energy Compass has had no reading from the EMS device ({host}) since {since}: {error}. Readings from the device are unavailable.\n\nEnergy Compass still does not write to the inverter or poll the stick — it does not take over control by itself. If the device is running, it keeps controlling the inverter.\n\nCheck the device's power and Wi-Fi, the address and the token (Configure → EMS device). This issue clears after the first successful reading.\n\nNote: turning the “EMS device” switch off hands control back to Energy Compass within 60 s. Do it only when control on the device is off or the device is disconnected from the inverter — otherwise two systems will write to the inverter."
     }
   },
   "services": {
@@ -1793,6 +1896,9 @@
     },
     "notify_entry_not_found": {
       "message": "The Energy Compass entry {entry} is not loaded."
+    },
+    "ems_device": {
+      "message": "The EMS device mode is on: Energy Compass does not write to the inverter. Turn off the blueprint automation that called this service."
     }
   },
   "selector": {

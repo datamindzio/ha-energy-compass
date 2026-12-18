@@ -237,6 +237,11 @@ class DeyeExecutor:
             ceiling={},
         )
         await self._persist(run)
+        if snapshot.ems_device:
+            # The EMS device owns the inverter: not a write, not a stick read, and
+            # it outranks the pause switch (S-023).
+            await self._persist(run, self._outcome_runtime(run, "ems_device"))
+            return "ems_device"
         snapshot = self._snapshot(run, "decision")
         decision = profile.decide(snapshot, run.limits, run.ceiling)
         await self._persist(

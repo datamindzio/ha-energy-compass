@@ -173,6 +173,7 @@ class HassPort:
             states=facts,
             controller=view if view and setup is not None else None,
             paused=self.controller.state.paused,
+            ems_device=ems_device_on(self.controller),
             blueprint_active=tuple(active_blueprint_automations(self.hass)),
             full_candidate=self._full_candidate(setup),
             grid_outage=self.controller.state.grid.active,
@@ -211,6 +212,8 @@ class HassPort:
         self.controller.async_set_mode(mode)
 
     async def write(self, command: profile.Command) -> None:
+        if ems_device_on(self.controller):
+            return
         domain = command.entity.partition(".")[0]
         if domain == "select":
             await self.hass.services.async_call(
@@ -228,6 +231,8 @@ class HassPort:
             )
 
     async def read_registers(self, address: int, count: int) -> Any:
+        if ems_device_on(self.controller):
+            return None
         if not self.hass.services.has_service(*READ_SERVICE):
             return None
         return await self.hass.services.async_call(
@@ -236,6 +241,12 @@ class HassPort:
             blocking=True,
             return_response=True,
         )
+
+
+def ems_device_on(controller: DeyeController) -> bool:
+    """The "EMS device" mode is on: no inverter write, no stick read (S-023)."""
+    device = getattr(controller.coordinator, "ems_device", None)
+    return device is not None and device.enabled
 
 
 _NO_ENTITIES = profile.Entities("", "", "", "", "", "", "")
@@ -507,6 +518,7 @@ class NativeHost:
             controller.advances,
             controller.state.mode,
             controller.state.paused,
+            ems_device_on(controller),
             controller.entry.options.get("controller"),
             night_balancing(controller),
             estimator_in_charge(controller)

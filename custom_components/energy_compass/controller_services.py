@@ -75,6 +75,12 @@ def _controller(call: ServiceCall):
 
 async def _async_runtime(call: ServiceCall) -> dict:
     controller = _controller(call)
+    device = getattr(controller.coordinator, "ems_device", None)
+    if device is not None and device.enabled:
+        # EMS device mode: the blueprint must not write; it stops at its first persist.
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="ems_device"
+        )
     if controller.engine == "native":
         # A blueprint run that slipped past the mode guard stops before its first
         # write, because it persists the runtime through this service first.

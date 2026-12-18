@@ -143,7 +143,9 @@ class Snapshot:
     holds a full-pack candidate: the decision then keeps the charge path open.
     `grid_outage` is set while the grid watch reports an outage. `night_balancing_off`
     is set while the night balancing switch is off: night rows of a plan that
-    outlived the switch are then held, not charged.
+    outlived the switch are then held, not charged. `ems_device` is set while the
+    "EMS device" mode is on: the device owns the inverter and this controller
+    writes and reads nothing (S-023, ADR-0023).
     """
 
     now: datetime
@@ -157,6 +159,7 @@ class Snapshot:
     full_candidate: bool = False
     grid_outage: bool = False
     night_balancing_off: bool = False
+    ems_device: bool = False
 
     def state(self, entity: str) -> str:
         fact = self.states.get(entity)

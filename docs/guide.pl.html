@@ -1517,6 +1517,48 @@ witryny), bez restartu jego kolejki wysyłki. <strong>Rekonfiguracja</strong> za
 <td>Awaria sieci</td>
 <td><code>on</code> / <code>off</code> (problem); tylko przy włączonym sterowniku, a niedostępny, dopóki nie da się odczytać encji obecności sieci ani napięcia fazy (<a href="#awaria-sieci">Awaria sieci</a>)</td>
 </tr>
+<tr>
+<td><code>switch.&lt;name&gt;_ems_device</code></td>
+<td>EMS device</td>
+<td>Urządzenie EMS</td>
+<td><code>on</code> / <code>off</code>, domyślnie <code>off</code>; niedostępny, dopóki nie zapisano adresu i tokenu; <a href="#tryb-urządzenia-ems">tryb urządzenia EMS</a></td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_ems_control_state</code></td>
+<td>EMS device: control</td>
+<td>Urządzenie EMS: sterowanie</td>
+<td><code>off</code> / <code>hold</code> / <code>plan</code> / <code>failsafe</code> / <code>stopping</code>; tylko przy włączonym trybie (<a href="#tryb-urządzenia-ems">tryb urządzenia EMS</a>)</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_ems_active_slot</code></td>
+<td>EMS device: active slot</td>
+<td>Urządzenie EMS: aktywny slot</td>
+<td>aktywny slot programu urządzenia 1–6; tylko przy włączonym trybie</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_ems_loop_state</code></td>
+<td>EMS device: loop check</td>
+<td>Urządzenie EMS: kontrola pętli</td>
+<td><code>no_data</code> / <code>ok</code> / <code>no_charge</code> / <code>no_sell</code> / <code>grid_charging</code>; tylko przy włączonym trybie</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_ems_writes_today</code></td>
+<td>EMS device: writes today</td>
+<td>Urządzenie EMS: zapisy dziś</td>
+<td>zapisy urządzenia do falownika dzisiaj; tylko przy włączonym trybie</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_ems_write_limit</code></td>
+<td>EMS device: daily write limit</td>
+<td>Urządzenie EMS: dzienny limit zapisów</td>
+<td>dzienny limit zapisów urządzenia; tylko przy włączonym trybie</td>
+</tr>
+<tr>
+<td><code>binary_sensor.&lt;name&gt;_ems_connection</code></td>
+<td>EMS device: connection</td>
+<td>Urządzenie EMS: połączenie</td>
+<td><code>on</code> po udanym odczycie, <code>off</code> po nieudanym (łączność, diagnostyczny); tylko przy włączonym trybie</td>
+</tr>
 </tbody>
 </table></section>
 <p>Cena zakupu i sprzedaży teraz to <code>buy_per_kwh</code> i <code>sell_per_kwh</code> z wiersza <code>plan.intervals</code>, którego
@@ -4061,6 +4103,10 @@ Assistant (po polsku dla <code>pl</code>, w pozostałych przypadkach po angielsk
 <td>Alert jest włączony albo publikacja nie jest gotowa</td>
 </tr>
 <tr>
+<td><code>ems_device</code></td>
+<td>włączony jest <a href="#tryb-urządzenia-ems">tryb urządzenia EMS</a>: sterownik nic nie zapisuje i nie czyta rejestrów; falownikiem steruje urządzenie</td>
+</tr>
+<tr>
 <td><code>battery_params</code></td>
 <td>zaakceptowany plan nie ma parametrów baterii</td>
 </tr>
@@ -4390,6 +4436,47 @@ Flaga wstrzymania jest zerowana, gdy silnik wraca na <code>blueprint</code>.</p>
 <p>Ostrzeżenie: blueprint (zamrożony na 0.1.38) zapisuje 0 A jako limit prądu baterii w <code>HOLD</code> i nie ma stanu awarii
 sieci, więc wycofanie traci <a href="#awaria-sieci">zabezpieczenie na czas awarii sieci</a>: w trakcie awarii bateria może zostać
 odłączona od domu. Na instalacji, która może stracić sieć, zostań przy silniku natywnym.</p>
+<h3 id="tryb-urządzenia-ems">Tryb urządzenia EMS</h3>
+<p>Opcjonalny tryb dla domu z <strong>urządzeniem EMS</strong> (osobnym urządzeniem w sieci domowej, które samo steruje
+falownikiem). Gdy tryb jest włączony, Energy Compass oddaje falownik urządzeniu: niczego nie zapisuje do
+falownika, nie odpytuje sticka Solarman, a odczyty bierze z urządzenia. Domyślnie jest wyłączony, a jego
+przełączenie nie wymaga restartu.</p>
+<p>Konfiguracja:</p>
+<ol>
+<li>Otwórz <strong>Ustawienia → Urządzenia i usługi → Energy Compass → Konfiguruj → Urządzenie EMS</strong> i wpisz adres
+   urządzenia (adres IP albo nazwa hosta, bez <code>http://</code>, portu i ścieżki) oraz jego token API (43 znaki
+   generowane na urządzeniu; początkowe <code>Bearer</code> jest usuwane). Zapis sprawdza połączenie raz i nie
+   przeładowuje wpisu; pusty token zachowuje zapisany, a oba pola puste usuwają ustawienia (odmowa, gdy
+   przełącznik jest włączony). Token nie jest nigdzie pokazywany ani nie trafia do atrybutów, diagnostyki
+   ani zgłoszeń w Naprawach.</li>
+<li>Włącz przełącznik <strong>Urządzenie EMS</strong> (<code>switch.&lt;name&gt;_ems_device</code>) na urządzeniu Energy Compass. Jest
+   niedostępny, dopóki nie zapisano adresu i tokenu. Jego stan przetrwa restart w osobnym magazynie, nie w
+   opcjach.</li>
+</ol>
+<p>Gdy przełącznik jest włączony:</p>
+<ul>
+<li>Energy Compass odpytuje <code>GET http://&lt;host&gt;/api/ha/state</code> z nagłówkiem <code>Authorization: Bearer &lt;token&gt;</code> od razu i co
+  10 s (limit 5 s). Powiązane encje źródłowe (SOC baterii, moc baterii, PV, domu i sieci, napięcie i prąd
+  baterii, dzisiejsze liczniki energii) odpowiadają wartościami z tego odczytu, nie z Solarman; wartość,
+  której urządzenie nie przysłało, jest niedostępna.</li>
+<li>Natywny wykonawca Deye kończy przebieg kodem i <code>reason_code</code> <code>ems_device</code> przed jakimkolwiek zapisem, także gdy
+  jest wstrzymany. Nic nie wywołuje <code>number.set_value</code>, <code>select.select_option</code> ani
+  <code>solarman.read_holding_registers</code>. Wywołanie <code>energy_compass.controller_runtime</code> przez silnik blueprintu jest z
+  tego samego powodu odrzucane.</li>
+<li>Stan sterowania urządzenia pokazują powyższe czujniki: <code>ems_control_state</code> (urządzenie w trybie awaryjnym z
+  już wyłączonym sterowaniem pokazuje <code>stopping</code>; nieznana wartość daje <code>unknown</code>, a jej tekst jest w atrybucie
+  <code>raw_state</code>; <code>failsafe_reason</code> i <code>control_enabled</code> to atrybuty), <code>ems_active_slot</code>, <code>ems_loop_state</code>,
+  <code>ems_writes_today</code> i <code>ems_write_limit</code>, a do tego diagnostyczny <code>ems_connection</code> z atrybutami <code>host</code>,
+  <code>firmware_version</code>, <code>last_ok</code>, <code>last_error</code> (<code>timeout</code>, <code>cannot_connect</code>, <code>bad_token</code>, <code>bad_response</code>; brak po
+  udanym odczycie) i <code>inverter_state</code>. Czujniki są nieznane do pierwszej odpowiedzi, a niedostępne po
+  wyłączeniu przełącznika lub utracie urządzenia.</li>
+<li>Jeśli urządzenie nie daje odczytu przez 5 minut, pojawia się zgłoszenie „Urządzenie EMS nie odpowiada”, a
+  odczyty stają się niedostępne. Energy Compass <strong>nie</strong> przejmuje sterowania samodzielnie, bo urządzenie może
+  nadal sterować falownikiem; zgłoszenie znika po pierwszym udanym odczycie.</li>
+</ul>
+<p>Wyłączenie przełącznika zamyka bramkę od razu i oddaje falownik Energy Compass w ciągu 60 s: następuje
+kolejny przebieg sterownika i odczyt z Solarman. Wyłączaj go tylko wtedy, gdy urządzenie nie steruje już
+falownikiem, bo inaczej zapisują do niego dwa systemy.</p>
 <h3 id="przykładowe-dashboardy">Przykładowe dashboardy</h3>
 <p>Generuje je <code>tools/dashboards/build.py</code> z zastępczymi identyfikatorami encji:</p>
 <section class="table-scroll"><table>

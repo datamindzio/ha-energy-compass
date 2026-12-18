@@ -237,7 +237,9 @@ async def test_the_menu_offers_the_step_before_the_atlas_items(hass):
     entry = await make_entry(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     options = result["menu_options"]
-    assert options.index("deye_controller") + 1 == options.index("energy_atlas")
+    # S-023 puts the EMS device step between the controller and the Atlas items.
+    assert options.index("deye_controller") + 1 == options.index("ems_device")
+    assert options.index("ems_device") + 1 == options.index("energy_atlas")
 
 
 async def test_reconfigure_keeps_the_controller_settings(hass):

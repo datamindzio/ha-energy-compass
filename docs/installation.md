@@ -140,6 +140,10 @@ The controller runs inside the integration. You need no blueprint, automation, p
 
 A failing run shows as the runtime code `error` and, after three in a row, as a repair issue; the logbook records every change of the runtime code. If the inverter clock differs from Home Assistant time by more than 5 minutes for 10 minutes (a summer/winter time change it did not follow, or drift), the controller raises the repair issue "Deye inverter clock is off", sets `tou_problem` to `inverter_clock_skew` and turns the **Alert** binary sensor on; set the time on the inverter panel or in the Deye app, see [Inverter clock](guide.en.md#inverter-clock). During a grid outage the controller writes the `BACKUP` state (both currents at their caps, programs off) and the planner does not solve until the grid has been back for 5 minutes; see [Grid outage](guide.en.md#grid-outage). Rolling back to the blueprint engine loses that safety, because the blueprint writes 0 A in `HOLD`. One Solarman device can be controlled by one Energy Compass entry.
 
+### EMS device mode
+
+With an **EMS device** on the home network, open **Settings → Devices & services → Energy Compass → Configure → EMS device**, enter its address and API token and save (the connection is checked once, the entry is not reloaded). Then turn on the switch **EMS device** on the Energy Compass device: Energy Compass stops writing to the inverter and reading the Solarman stick and takes its readings from the device every 10 s; turning the switch off hands the inverter back within 60 s. Details, entities and the repair issue: [EMS device mode](guide.en.md#ems-device-mode).
+
 ### Blueprint (deprecated)
 
 The blueprint executor is deprecated and will be removed in the release after next. Existing installations keep working on it: their engine stays `blueprint` until you change it. To use it on a new installation, set **Engine** to `blueprint` and:
