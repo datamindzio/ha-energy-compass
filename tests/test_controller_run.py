@@ -448,3 +448,14 @@ def test_a_blueprint_automation_starting_mid_run_stops_the_next_write():
     assert len(runner.writes) == 1
     assert h.restore_pending
     assert h.stored_runtime()["code"] != "ok"
+
+
+def test_the_ems_device_mode_going_on_mid_run_ends_the_pass_with_ems_device():
+    """The port refuses the write; the pass is not a failed or an unconfirmed one."""
+    h, runner, port = failing_runner(write=run_module.EmsDeviceTookOver())
+    runner.run()
+    assert runner.outcomes == ["ems_device"]
+    assert port.calls == {"write": 1, "read": 0}
+    runtime = h.stored_runtime()
+    assert runtime["code"] == "ems_device"
+    assert runtime["reason_code"] == "ems_device"

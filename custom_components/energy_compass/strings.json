@@ -1898,7 +1898,7 @@
       "message": "The Energy Compass entry {entry} is not loaded."
     },
     "ems_device": {
-      "message": "The EMS device mode is on: Energy Compass does not write to the inverter. Turn off the blueprint automation that called this service."
+      "message": "The EMS device mode is on, so this blueprint run stops here and writes nothing to the inverter. The blueprint controller works again once the mode is turned off."
     }
   },
   "selector": {

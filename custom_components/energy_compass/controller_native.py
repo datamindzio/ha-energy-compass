@@ -32,7 +32,7 @@ from . import controller_profile as profile
 from . import controller_texts as texts
 from .controller import TouFact
 from .controller_ha import active_blueprint_automations
-from .controller_run import ControllerUnavailable, DeyeExecutor
+from .controller_run import ControllerUnavailable, DeyeExecutor, EmsDeviceTookOver
 from .controller_setup import READ_SERVICE, derive_limits, entities_of, resolve
 from .settings import DOMAIN
 from .soc_estimator_config import counter_mode
@@ -213,7 +213,7 @@ class HassPort:
 
     async def write(self, command: profile.Command) -> None:
         if ems_device_on(self.controller):
-            return
+            raise EmsDeviceTookOver
         domain = command.entity.partition(".")[0]
         if domain == "select":
             await self.hass.services.async_call(

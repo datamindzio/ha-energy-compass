@@ -1599,7 +1599,7 @@ są dostępne także przy wyłączonym balansowaniu LFP.</p>
 <tr>
 <td><code>calculating</code></td>
 <td>Calculating / Obliczanie</td>
-<td>Obliczenie czeka w kolejce lub trwa. <code>reason</code> mówi dlaczego: <code>inputs_changed</code> (zmiana wejść), <code>interval_boundary</code> (termin odświeżenia okresowego), <code>inputs_recovered</code> (wejścia wróciły), <code>calculating</code> (worker wystartował), <code>soc_rebase_pending</code> (skok SOC w górę czeka na potwierdzenie), <code>grid_outage</code> (sieci nie ma: żadne liczenie nie rusza, dopóki nie wróci, zobacz <a href="#awaria-sieci">Awaria sieci</a>), <code>grid_restored</code> (awaria się skończyła, liczenie rusza od razu).</td>
+<td>Obliczenie czeka w kolejce lub trwa. <code>reason</code> mówi dlaczego: <code>inputs_changed</code> (zmiana wejść), <code>interval_boundary</code> (termin odświeżenia okresowego), <code>inputs_recovered</code> (wejścia wróciły), <code>calculating</code> (worker wystartował), <code>soc_rebase_pending</code> (skok SOC w górę czeka na potwierdzenie), <code>ems_device_pending</code> (tryb urządzenia EMS jest włączony, a urządzenie jeszcze nie odpowiedziało, zobacz <a href="#tryb-urządzenia-ems">tryb urządzenia EMS</a>), <code>grid_outage</code> (sieci nie ma: żadne liczenie nie rusza, dopóki nie wróci, zobacz <a href="#awaria-sieci">Awaria sieci</a>), <code>grid_restored</code> (awaria się skończyła, liczenie rusza od razu).</td>
 <td>Poprzedni plan, dopóki pokrywa bieżący czas, z <code>refreshing: true</code> (<code>plan_retained: true</code> w czasie awarii). Istniejący alert pozostaje włączony; awaria żadnego nie zgłasza.</td>
 </tr>
 <tr>
@@ -4458,11 +4458,19 @@ przełączenie nie wymaga restartu.</p>
 <li>Energy Compass odpytuje <code>GET http://&lt;host&gt;/api/ha/state</code> z nagłówkiem <code>Authorization: Bearer &lt;token&gt;</code> od razu i co
   10 s (limit 5 s). Powiązane encje źródłowe (SOC baterii, moc baterii, PV, domu i sieci, napięcie i prąd
   baterii, dzisiejsze liczniki energii) odpowiadają wartościami z tego odczytu, nie z Solarman; wartość,
-  której urządzenie nie przysłało, jest niedostępna.</li>
+  której urządzenie nie przysłało, jest niedostępna. Odpowiada tylko źródło powiązane z całą encją: źródło
+  powiązane przez <strong>atrybut</strong> lub <strong>statistic_id</strong> nie jest podmieniane i nadal czyta encję Solarman, więc przy
+  włączonym trybie powiąż takie źródło ze zwykłą encją (albo własnym pomocnikiem). Do pierwszego odczytu z
+  urządzenia po włączeniu przełącznika (albo po restarcie) optymalizator zgłasza <code>calculating</code> z powodem
+  <code>ems_device_pending</code> i zachowuje zatrzymany plan zamiast <code>invalid_input</code>; kończy się to pierwszym odczytem albo
+  po 5 minutach bez niego.</li>
 <li>Natywny wykonawca Deye kończy przebieg kodem i <code>reason_code</code> <code>ems_device</code> przed jakimkolwiek zapisem, także gdy
   jest wstrzymany. Nic nie wywołuje <code>number.set_value</code>, <code>select.select_option</code> ani
-  <code>solarman.read_holding_registers</code>. Wywołanie <code>energy_compass.controller_runtime</code> przez silnik blueprintu jest z
-  tego samego powodu odrzucane.</li>
+  <code>solarman.read_holding_registers</code>. Przebieg, który właśnie zapisuje, gdy przełącznik się włączy, zatrzymuje się
+  przy następnym zapisie z tym samym wynikiem; pominięta komenda nie jest liczona jako wysłana, a przebieg nie jest
+  nieudany. W silniku blueprintu wywołanie <code>energy_compass.controller_runtime</code> jest z tego samego powodu
+  odrzucane: każde uruchomienie blueprintu kończy się tam (wpis w dzienniku i ślad błędu przy każdym wyzwalaczu),
+  dopóki tryb jest włączony; po jego wyłączeniu sterownik z blueprintu znów działa.</li>
 <li>Stan sterowania urządzenia pokazują powyższe czujniki: <code>ems_control_state</code> (urządzenie w trybie awaryjnym z
   już wyłączonym sterowaniem pokazuje <code>stopping</code>; nieznana wartość daje <code>unknown</code>, a jej tekst jest w atrybucie
   <code>raw_state</code>; <code>failsafe_reason</code> i <code>control_enabled</code> to atrybuty), <code>ems_active_slot</code>, <code>ems_loop_state</code>,

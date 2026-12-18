@@ -1898,7 +1898,7 @@
       "message": "Wpis Energy Compass {entry} nie jest wczytany."
     },
     "ems_device": {
-      "message": "Tryb „Urządzenie EMS” jest włączony: Energy Compass nie zapisuje falownika. Wyłącz automatyzację z blueprintu, która wywołała tę usługę."
+      "message": "Tryb „Urządzenie EMS” jest włączony, więc to uruchomienie blueprintu kończy się tutaj i nic nie zapisuje do falownika. Sterownik z blueprintu znów działa po wyłączeniu trybu."
     }
   },
   "selector": {

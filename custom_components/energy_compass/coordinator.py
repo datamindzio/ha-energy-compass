@@ -760,6 +760,24 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         self._soc_recovery = self._soc_recovery_last = None
         self._soc_rebase_since = None
 
+    def _input_deferred(self, err):
+        """A source error that keeps the retained plan instead of `invalid_input`."""
+        return self._soc_rebase_deferred(err) or self._ems_device_deferred()
+
+    def _ems_device_deferred(self):
+        """Wait for the EMS device's first reading after the mode went on.
+
+        Until that reading (or five minutes of silence, which marks the device
+        lost) every bound source reads unavailable. That is not bad data: keep the
+        retained plan and report `calculating`; the first reading, or the loss,
+        reads the sources again.
+        """
+        device = self.ems_device
+        if device is None or not device.awaiting_first_reading:
+            return False
+        self._invalidate("calculating", "ems_device_pending")
+        return True
+
     def _soc_rebase_deferred(self, err):
         """Keep the retained plan while an upward SOC jump awaits confirmation.
 
@@ -860,7 +878,7 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
         except (InputError, KeyError, ValueError) as err:
             self._generation += 1
             self._fingerprint = None
-            if isinstance(err, InputError) and self._soc_rebase_deferred(err):
+            if isinstance(err, InputError) and self._input_deferred(err):
                 return
             self._epoch += 1
             self._invalidate("invalid_input", str(err))
@@ -964,7 +982,8 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
                 _, states, now, current_values = self._inputs()
                 if (
                     self.data.get("alert")
-                    or self.data.get("reason") == "soc_rebase_pending"
+                    or self.data.get("reason")
+                    in ("soc_rebase_pending", "ems_device_pending")
                 ) and self._runner is None:
                     # Identical SOC reports refresh last_reported without emitting
                     # state_changed. A health tick must recover those inputs too.
@@ -978,7 +997,7 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
             except (InputError, KeyError, ValueError) as err:
                 self._generation += 1
                 self._fingerprint = None
-                if isinstance(err, InputError) and self._soc_rebase_deferred(err):
+                if isinstance(err, InputError) and self._input_deferred(err):
                     return
                 self._epoch += 1
                 self._invalidate("invalid_input", str(err))
@@ -1345,7 +1364,7 @@ class EnergyCompassCoordinator(DataUpdateCoordinator):
                             self._clear_strategy_change()
                 except InputError as err:
                     if not self._closed and generation == self._generation:
-                        if self._soc_rebase_deferred(err):
+                        if self._input_deferred(err):
                             break
                         if self.atlas is not None:
                             self.atlas.skip_solve()

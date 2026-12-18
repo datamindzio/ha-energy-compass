@@ -990,7 +990,7 @@ stateDiagram-v2
 | Stan | Etykieta EN / PL | Kiedy występuje | Co pozostaje opublikowane |
 | --- | --- | --- | --- |
 | `ready` | Ready / Gotowy | Ostatnie obliczenie dało zwalidowany plan bazowy i zostało opublikowane: udowodnione optimum albo najlepsze rozwiązanie znalezione w `solve_time_limit_s` (`time_limited: true`). | Nowy plan. `ready` nie gwarantuje pełnego pokrycia odniesienia — sprawdź `reason`. |
-| `calculating` | Calculating / Obliczanie | Obliczenie czeka w kolejce lub trwa. `reason` mówi dlaczego: `inputs_changed` (zmiana wejść), `interval_boundary` (termin odświeżenia okresowego), `inputs_recovered` (wejścia wróciły), `calculating` (worker wystartował), `soc_rebase_pending` (skok SOC w górę czeka na potwierdzenie), `grid_outage` (sieci nie ma: żadne liczenie nie rusza, dopóki nie wróci, zobacz [Awaria sieci](#awaria-sieci)), `grid_restored` (awaria się skończyła, liczenie rusza od razu). | Poprzedni plan, dopóki pokrywa bieżący czas, z `refreshing: true` (`plan_retained: true` w czasie awarii). Istniejący alert pozostaje włączony; awaria żadnego nie zgłasza. |
+| `calculating` | Calculating / Obliczanie | Obliczenie czeka w kolejce lub trwa. `reason` mówi dlaczego: `inputs_changed` (zmiana wejść), `interval_boundary` (termin odświeżenia okresowego), `inputs_recovered` (wejścia wróciły), `calculating` (worker wystartował), `soc_rebase_pending` (skok SOC w górę czeka na potwierdzenie), `ems_device_pending` (tryb urządzenia EMS jest włączony, a urządzenie jeszcze nie odpowiedziało, zobacz [tryb urządzenia EMS](#tryb-urządzenia-ems)), `grid_outage` (sieci nie ma: żadne liczenie nie rusza, dopóki nie wróci, zobacz [Awaria sieci](#awaria-sieci)), `grid_restored` (awaria się skończyła, liczenie rusza od razu). | Poprzedni plan, dopóki pokrywa bieżący czas, z `refreshing: true` (`plan_retained: true` w czasie awarii). Istniejący alert pozostaje włączony; awaria żadnego nie zgłasza. |
 | `invalid_input` | Invalid input / Niepoprawne dane | Brak wymaganego źródła, `unavailable`, dane nieaktualne, zła jednostka, wartość poza zakresem, SOC niezgodny z BMS lub skok SOC, liczniki dzienne z poprzedniego dnia, błędne ustawienia; także `no_current_interval` i `expired_inputs`, gdy zachowany plan już nie pokrywa bieżącego czasu. | Poprzedni plan, dopóki pokrywa bieżący czas (`plan_retained: true`); w przeciwnym razie nic. |
 | `timeout` | Timeout / Przekroczony czas | Rozwiązanie bazowe osiągnęło `solve_time_limit_s` (domyślnie 10 s) bez żadnego dopuszczalnego rozwiązania albo worker przekroczył `total_time_limit_s + 1` (powód `worker_deadline`). | Poprzedni plan w jego pokryciu. |
 | `infeasible` | Infeasible / Brak rozwiązania | Solver udowodnił, że żaden plan nie spełnia wszystkich twardych ograniczeń (np. rezerwa SOC, reguła końcowa, przeniesione zobowiązanie trybu, deficyt Sell only PV, limity sieci). | Poprzedni plan w jego pokryciu. |
@@ -2966,11 +2966,19 @@ Gdy przełącznik jest włączony:
 - Energy Compass odpytuje `GET http://<host>/api/ha/state` z nagłówkiem `Authorization: Bearer <token>` od razu i co
   10 s (limit 5 s). Powiązane encje źródłowe (SOC baterii, moc baterii, PV, domu i sieci, napięcie i prąd
   baterii, dzisiejsze liczniki energii) odpowiadają wartościami z tego odczytu, nie z Solarman; wartość,
-  której urządzenie nie przysłało, jest niedostępna.
+  której urządzenie nie przysłało, jest niedostępna. Odpowiada tylko źródło powiązane z całą encją: źródło
+  powiązane przez **atrybut** lub **statistic_id** nie jest podmieniane i nadal czyta encję Solarman, więc przy
+  włączonym trybie powiąż takie źródło ze zwykłą encją (albo własnym pomocnikiem). Do pierwszego odczytu z
+  urządzenia po włączeniu przełącznika (albo po restarcie) optymalizator zgłasza `calculating` z powodem
+  `ems_device_pending` i zachowuje zatrzymany plan zamiast `invalid_input`; kończy się to pierwszym odczytem albo
+  po 5 minutach bez niego.
 - Natywny wykonawca Deye kończy przebieg kodem i `reason_code` `ems_device` przed jakimkolwiek zapisem, także gdy
   jest wstrzymany. Nic nie wywołuje `number.set_value`, `select.select_option` ani
-  `solarman.read_holding_registers`. Wywołanie `energy_compass.controller_runtime` przez silnik blueprintu jest z
-  tego samego powodu odrzucane.
+  `solarman.read_holding_registers`. Przebieg, który właśnie zapisuje, gdy przełącznik się włączy, zatrzymuje się
+  przy następnym zapisie z tym samym wynikiem; pominięta komenda nie jest liczona jako wysłana, a przebieg nie jest
+  nieudany. W silniku blueprintu wywołanie `energy_compass.controller_runtime` jest z tego samego powodu
+  odrzucane: każde uruchomienie blueprintu kończy się tam (wpis w dzienniku i ślad błędu przy każdym wyzwalaczu),
+  dopóki tryb jest włączony; po jego wyłączeniu sterownik z blueprintu znów działa.
 - Stan sterowania urządzenia pokazują powyższe czujniki: `ems_control_state` (urządzenie w trybie awaryjnym z
   już wyłączonym sterowaniem pokazuje `stopping`; nieznana wartość daje `unknown`, a jej tekst jest w atrybucie
   `raw_state`; `failsafe_reason` i `control_enabled` to atrybuty), `ems_active_slot`, `ems_loop_state`,

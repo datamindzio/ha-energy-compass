@@ -517,6 +517,11 @@ class EmsDevice:
         return self.enabled and not self.lost
 
     @property
+    def awaiting_first_reading(self) -> bool:
+        """The mode is on and the device has not answered yet (nor been lost)."""
+        return self.enabled and self.last_ok is None and not self.lost
+
+    @property
     def control(self) -> Mapping[str, Any] | None:
         return None if self.data is None else self.data["control"]
 
