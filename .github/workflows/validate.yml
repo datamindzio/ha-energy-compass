@@ -1,7 +1,6 @@
 name: Validate Energy Compass
 
 on:
-  push:
   pull_request:
   workflow_dispatch:
   schedule:
@@ -9,6 +8,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -50,6 +53,8 @@ jobs:
         run: node --test test-*.mjs
 
   hassfest:
+    # The hassfest image is pinned by digest: a scheduled run on an unchanged commit proves nothing new.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
