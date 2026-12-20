@@ -377,3 +377,32 @@ def test_today_bindings_are_never_looked_up():
     states = {"sensor.pv_today": _state("3.0", "kWh", state_class="total_increasing")}
     feed = resolve_feed(config, states, NOW)
     assert feed == {}
+
+
+@pytest.mark.parametrize(
+    ("name", "key", "unit"),
+    [("pv_power", "pv_w", "kW"), ("pv_energy", "pv_kwh_total", "kWh")],
+)
+def test_missing_registry_measurement_is_not_fed_and_not_tracked(name, key, unit):
+    config = default_configuration("EUR", "UTC")
+    config["measurements"][name] = {
+        "_missing_registry": True,
+        "entity": {"entity_id": "sensor.x"},
+        "unit": unit,
+    }
+    states = {"sensor.x": _state("1.0", unit, state_class="total_increasing")}
+    assert key not in resolve_feed(config, states, NOW)
+    assert "sensor.x" not in tracked_entity_ids(config)
+
+
+def test_missing_registry_load_power_falls_back_to_recorder_power():
+    config = default_configuration("EUR", "UTC")
+    _recorder_load(config, history_unit="kW")
+    config["measurements"]["load_power"] = {
+        "_missing_registry": True,
+        "entity": {"entity_id": "sensor.gone"},
+        "unit": "kW",
+    }
+    ids = tracked_entity_ids(config)
+    assert "sensor.load" in ids
+    assert "sensor.gone" not in ids

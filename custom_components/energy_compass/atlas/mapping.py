@@ -53,10 +53,9 @@ def _load_power_binding(config: dict) -> dict | None:
 def tracked_entity_ids(config: dict) -> set[str]:
     """Entities whose changes can affect an Atlas-fed key."""
     ids = set()
-    measurements = config.get("measurements", {})
     for name in (*_POWER_MEASUREMENTS, *_ENERGY_ATLAS_KEYS):
-        setting = measurements.get(name)
-        if setting and setting.get("entity"):
+        setting = _bound(config, name)
+        if setting is not None:
             ids.add(setting["entity"]["entity_id"])
     soc = config.get("sources", {}).get("soc")
     if soc:
@@ -71,6 +70,10 @@ def tracked_entity_ids(config: dict) -> set[str]:
 def _bound(config: dict, name: str) -> dict | None:
     setting = config.get("measurements", {}).get(name)
     if not setting or not setting.get("entity"):
+        return None
+    # flow_schema marks a binding whose registry entity was removed; the live feed
+    # (runtime.py) treats it as unavailable, and `NumericSetting.from_dict` rejects the key.
+    if setting.get("_missing_registry"):
         return None
     return setting
 
