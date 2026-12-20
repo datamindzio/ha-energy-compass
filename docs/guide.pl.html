@@ -1575,19 +1575,19 @@ witryny), bez restartu jego kolejki wysyłki. <strong>Rekonfiguracja</strong> za
 <td><code>sensor.&lt;name&gt;_flow_battery_power</code></td>
 <td>Flow: battery power</td>
 <td>Przepływ: moc baterii</td>
-<td>moc baterii w W, <code>&gt; 0</code> rozładowanie, <code>&lt; 0</code> ładowanie</td>
+<td>moc baterii w W, <code>&gt; 0</code> rozładowanie, <code>&lt; 0</code> ładowanie; źródło mocy baterii, a bez niego źródła mocy ładowania i rozładowania (rozładowanie minus ładowanie)</td>
 </tr>
 <tr>
 <td><code>sensor.&lt;name&gt;_flow_load_power</code></td>
 <td>Flow: home power</td>
 <td>Przepływ: moc domu</td>
-<td>zużycie domu w W</td>
+<td>zużycie domu w W; źródło mocy domu, a bez niego encja mocy źródła obciążenia z rejestratora</td>
 </tr>
 <tr>
 <td><code>sensor.&lt;name&gt;_flow_battery_soc</code></td>
 <td>Flow: battery charge</td>
 <td>Przepływ: ładunek baterii</td>
-<td>SOC baterii w %</td>
+<td>SOC baterii w %, odczytany z jednostką i znakiem z ustawień SOC (kWh i ułamek przeliczone na %)</td>
 </tr>
 <tr>
 <td><code>sensor.&lt;name&gt;_flow_mode</code></td>

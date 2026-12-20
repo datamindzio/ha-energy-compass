@@ -5,9 +5,13 @@ Six read-only sensors per entry carry the live power picture in watts: PV, grid
 operating mode. In Home Assistant control mode they mirror the configured source
 entities at once (state-change driven, no timer); with the EMS device mode on they
 mirror the device's readings. A source without a value is no value, never 0 W.
+
+The Home Assistant reads are the integration's own: `resolve_numeric` for a power source
+(unit check, multiplier, age limit), the recorder load source and the battery
+charge/discharge split as `atlas/mapping.py` reads them, `soc_options` for the SOC
+(ADR-0052 §3: the sensors mirror the integration's source rows, no second normalisation).
 """
 
-import math
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
@@ -16,12 +20,22 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util import dt as dt_util
 
+from .atlas.mapping import (
+    _bound,
+    _load_power_binding,
+    _resolve_load_w,
+    _resolve_soc_pct,
+    bound_metric,
+)
+from .config_models import NumericSetting, resolve_numeric
 from .ems_device import flow_mode as device_flow_mode
+from .engine.models import InputError
 from .entity import entry_device_info
+from .flow_schema import entity_ids, snapshot
 
 POWER_KEYS = (
     "flow_pv_power",
@@ -46,9 +60,14 @@ DEVICE_ROWS = {
     "flow_battery_power": "battery_power",
     "flow_load_power": "load_power",
 }
+# Measurement rows each sensor reads in Home Assistant control mode.
 MEASUREMENTS = {
     "flow_pv_power": ("pv_power",),
-    "flow_battery_power": ("battery_power",),
+    "flow_battery_power": (
+        "battery_power",
+        "battery_charge_power",
+        "battery_discharge_power",
+    ),
     "flow_load_power": ("load_power",),
     "flow_grid_power": ("grid_import_power", "grid_export_power"),
 }
@@ -65,42 +84,73 @@ ROW_MODES = {
 }
 
 
-def number(raw: Any) -> float | None:
-    """A finite number from a state, or None: unavailable, unknown and text are no value."""
-    if raw in (None, STATE_UNAVAILABLE, STATE_UNKNOWN):
-        return None
-    try:
-        value = float(raw)
-    except TypeError, ValueError:
-        return None
-    return value if math.isfinite(value) else None
-
-
 def to_watts(value: float | None, unit: str | None) -> float | None:
     factor = WATTS.get(unit or "")
     return None if value is None or factor is None else value * factor
 
 
-def _binding(setting: Any) -> tuple[str, str | None] | None:
-    if not isinstance(setting, Mapping):
+def read_config(configuration: Mapping[str, Any], key: str) -> dict[str, Any]:
+    """The part of the configuration one flow sensor reads, so its snapshot and state
+    tracking cover those entities only."""
+    sources = configuration.get("sources") or {}
+    config: dict[str, Any] = {"sources": {}}
+    if key == "flow_battery_soc":
+        if sources.get("soc"):
+            config["sources"]["soc"] = sources["soc"]
+        config["soc_options"] = configuration.get("soc_options") or {}
+        config["settings"] = {
+            "capacity_kwh": (configuration.get("settings") or {}).get("capacity_kwh")
+        }
+        return config
+    config["measurements"] = {
+        name: configuration["measurements"][name]
+        for name in MEASUREMENTS.get(key, ())
+        if _bound(configuration, name) is not None
+    }
+    # `load_power` shadows the recorder load source, so only one of them is read.
+    if (
+        key == "flow_load_power"
+        and "load_power" not in config["measurements"]
+        and _load_power_binding(configuration) is not None
+    ):
+        config["sources"]["load"] = {
+            name: sources["load"][name]
+            for name in ("mode", "power", "history_unit", "history_sign")
+            if name in sources["load"]
+        }
+    return config
+
+
+def _reading(
+    config: Mapping[str, Any], states: Mapping[str, Any], now, name: str
+) -> tuple[bool, float | None]:
+    """(bound, watts) of one configured power source, read by `resolve_numeric`.
+
+    The value comes out in the setting's own `unit` (kW from the config flow, which
+    stores a W source as unit kW, source_unit W, multiplier +-0.001), not the entity's.
+    """
+    setting = _bound(config, name)
+    if setting is None:
+        return False, None
+    if setting.get("_missing_registry"):
+        # The registered entity was removed: the runtime reads it as unavailable too.
+        return True, None
+    try:
+        value = resolve_numeric(NumericSetting.from_dict(setting), states, now)
+    except InputError:
+        return True, None
+    return True, to_watts(value, setting.get("unit"))
+
+
+def _difference(
+    plus: tuple[bool, float | None], minus: tuple[bool, float | None]
+) -> float | None:
+    """plus - minus of two optional sources; a bound one without a value is no value."""
+    if not (plus[0] or minus[0]):
         return None
-    entity = setting.get("entity") if "entity" in setting else setting
-    if isinstance(entity, Mapping) and entity.get("entity_id"):
-        return entity["entity_id"], entity.get("attribute")
-    return None
-
-
-def _entity_ids(configuration: Mapping[str, Any]) -> list[str]:
-    found = []
-    for names in MEASUREMENTS.values():
-        for name in names:
-            bound = _binding((configuration.get("measurements") or {}).get(name))
-            if bound:
-                found.append(bound[0])
-    soc = _binding((configuration.get("sources") or {}).get("soc"))
-    if soc:
-        found.append(soc[0])
-    return found
+    if (plus[0] and plus[1] is None) or (minus[0] and minus[1] is None):
+        return None
+    return (plus[1] or 0.0) - (minus[1] or 0.0)
 
 
 class FlowSensor(SensorEntity):
@@ -136,7 +186,7 @@ class FlowSensor(SensorEntity):
             self.async_on_remove(
                 controller.async_add_listener(self._changed, runtime=True)
             )
-        if ids := _entity_ids(coordinator.configuration):
+        if ids := entity_ids(read_config(coordinator.configuration, self.key)):
             self.async_on_remove(
                 async_track_state_change_event(self.hass, ids, self._changed)
             )
@@ -151,53 +201,47 @@ class FlowSensor(SensorEntity):
         device = self._device
         return device is None or not device.lost
 
-    def _state_number(self, binding) -> float | None:
-        if binding is None:
-            return None
-        entity_id, attribute = binding
-        state = self.hass.states.get(entity_id)
-        if state is None:
-            return None
-        return number(state.attributes.get(attribute) if attribute else state.state)
+    def _ha_power(self) -> float | None:
+        config = read_config(self.coordinator.configuration, self.key)
+        states = snapshot(self.hass, config)
+        now = dt_util.utcnow()
 
-    def _source_watts(self, name: str) -> tuple[bool, float | None]:
-        """(bound, watts) of one configured power source."""
-        setting = (self.coordinator.configuration.get("measurements") or {}).get(name)
-        binding = _binding(setting)
-        if binding is None:
-            return False, None
-        state = self.hass.states.get(binding[0])
-        value = self._state_number(binding)
-        if value is None or state is None:
-            return True, None
-        value *= float(setting.get("multiplier", 1.0) or 1.0)
-        unit = state.attributes.get("unit_of_measurement") or setting.get("unit")
-        return True, to_watts(value, unit)
+        def read(name):
+            return _reading(config, states, now, name)
+
+        match self.key:
+            case "flow_pv_power":
+                return read("pv_power")[1]
+            case "flow_load_power":
+                if _bound(config, "load_power") is not None:
+                    return read("load_power")[1]
+                return _resolve_load_w(config, states)
+            case "flow_battery_power":
+                bound, discharge = read("battery_power")
+                if bound:
+                    return discharge
+                # + = discharge: the charge half counts against it.
+                return _difference(
+                    read("battery_discharge_power"), read("battery_charge_power")
+                )
+            case _:
+                return _difference(read("grid_import_power"), read("grid_export_power"))
 
     def _power(self):
         device = self._device
-        if device is not None:
-            reading = device.reading(DEVICE_ROWS[self.key])
-            return None if reading is None else to_watts(*reading)
-        names = MEASUREMENTS[self.key]
-        found = [self._source_watts(name) for name in names]
-        if len(names) == 1:
-            return found[0][1]
-        (in_bound, imported), (out_bound, exported) = found
-        if not (in_bound or out_bound):
-            return None
-        if (in_bound and imported is None) or (out_bound and exported is None):
-            return None
-        return (imported or 0.0) - (exported or 0.0)
+        if device is None:
+            return self._ha_power()
+        reading = device.reading(DEVICE_ROWS[self.key])
+        return None if reading is None else to_watts(*reading)
 
     def _soc(self):
         device = self._device
         if device is not None:
             reading = device.reading("soc")
             return None if reading is None else reading[0]
-        return self._state_number(
-            _binding((self.coordinator.configuration.get("sources") or {}).get("soc"))
-        )
+        config = read_config(self.coordinator.configuration, self.key)
+        percent = _resolve_soc_pct(config, snapshot(self.hass, config))
+        return None if percent is None else bound_metric("soc_pct", percent)
 
     def _mode(self) -> tuple[str | None, bool, str | None]:
         device = self._device

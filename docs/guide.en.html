@@ -1559,19 +1559,19 @@ reloads.</p>
 <td><code>sensor.&lt;name&gt;_flow_battery_power</code></td>
 <td>Flow: battery power</td>
 <td>Przepływ: moc baterii</td>
-<td>battery power in W, <code>&gt; 0</code> discharge, <code>&lt; 0</code> charge</td>
+<td>battery power in W, <code>&gt; 0</code> discharge, <code>&lt; 0</code> charge; the battery power source, or without it the charge and discharge power sources (discharge minus charge)</td>
 </tr>
 <tr>
 <td><code>sensor.&lt;name&gt;_flow_load_power</code></td>
 <td>Flow: home power</td>
 <td>Przepływ: moc domu</td>
-<td>home consumption in W</td>
+<td>home consumption in W; the home power source, or without it the power entity of the recorder load source</td>
 </tr>
 <tr>
 <td><code>sensor.&lt;name&gt;_flow_battery_soc</code></td>
 <td>Flow: battery charge</td>
 <td>Przepływ: ładunek baterii</td>
-<td>battery SOC in %</td>
+<td>battery SOC in %, read with the SOC unit and sign of the SOC settings (kWh and fraction converted to %)</td>
 </tr>
 <tr>
 <td><code>sensor.&lt;name&gt;_flow_mode</code></td>

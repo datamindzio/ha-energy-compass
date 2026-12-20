@@ -927,9 +927,9 @@ witryny), bez restartu jego kolejki wysyłki. **Rekonfiguracja** zawsze przeład
 | `binary_sensor.<name>_ems_connection` | EMS device: connection | Urządzenie EMS: połączenie | `on` po udanym odczycie, `off` po nieudanym (łączność, diagnostyczny); tylko przy włączonym trybie |
 | `sensor.<name>_flow_pv_power` | Flow: PV power | Przepływ: moc PV | moc PV w W dla karty przepływu; w trybie sterowania z HA skonfigurowane źródło PV (kW przeliczone na W), przy włączonym trybie urządzenia EMS odczyt urządzenia; `unknown`, gdy źródło nie ma wartości |
 | `sensor.<name>_flow_grid_power` | Flow: grid power | Przepływ: moc sieci | moc sieci w W, `> 0` pobór, `< 0` oddawanie; brak wartości, gdy podpięte źródło jej nie ma |
-| `sensor.<name>_flow_battery_power` | Flow: battery power | Przepływ: moc baterii | moc baterii w W, `> 0` rozładowanie, `< 0` ładowanie |
-| `sensor.<name>_flow_load_power` | Flow: home power | Przepływ: moc domu | zużycie domu w W |
-| `sensor.<name>_flow_battery_soc` | Flow: battery charge | Przepływ: ładunek baterii | SOC baterii w % |
+| `sensor.<name>_flow_battery_power` | Flow: battery power | Przepływ: moc baterii | moc baterii w W, `> 0` rozładowanie, `< 0` ładowanie; źródło mocy baterii, a bez niego źródła mocy ładowania i rozładowania (rozładowanie minus ładowanie) |
+| `sensor.<name>_flow_load_power` | Flow: home power | Przepływ: moc domu | zużycie domu w W; źródło mocy domu, a bez niego encja mocy źródła obciążenia z rejestratora |
+| `sensor.<name>_flow_battery_soc` | Flow: battery charge | Przepływ: ładunek baterii | SOC baterii w %, odczytany z jednostką i znakiem z ustawień SOC (kWh i ułamek przeliczone na %) |
 | `sensor.<name>_flow_mode` | Flow: operating mode | Przepływ: tryb pracy | `grid_charge` / `hold` / `sell` / `self_use` / `control_off` / `failsafe` / `unknown`; atrybuty `balance` i `failsafe_reason`; z wiersza natywnego sterownika w trybie Auto, przy włączonym trybie urządzenia EMS z `active_row` urządzenia (bez niego `unknown`) |
 
 Cena zakupu i sprzedaży teraz to `buy_per_kwh` i `sell_per_kwh` z wiersza `plan.intervals`, którego
