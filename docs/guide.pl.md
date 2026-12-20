@@ -4,7 +4,7 @@
 
 Przewodnik opisuje działanie Energy Compass, wszystkie stany, jakie mogą zgłaszać jego encje,
 warunki, w których każdy stan występuje, oraz sześć strategii dyspozycji. Dotyczy wersji
-**0.1.51**. Matematyczny kontrakt każdej reguły opisuje [model i ograniczenia](model.md) (EN), a
+**0.1.52**. Matematyczny kontrakt każdej reguły opisuje [model i ograniczenia](model.md) (EN), a
 instalację opisuje sekcja [Instalacja](#instalacja), a dashboardy — [przewodnik instalacji](installation.md) (EN).
 
 Energy Compass jest **doradczy**. Liczy plan i publikuje go jako encje Home Assistant. Wysyła
@@ -937,9 +937,18 @@ z animowanymi wstęgami oraz tryb pracy). Integracja sama serwuje kartę i ją r
 i odświeżeniu przeglądarki jest w wyborze kart; nie dodaje się żadnego zasobu i niczego się nie instaluje. Karta czyta tylko
 te czujniki (kW i MW przelicza na W; `unavailable`, `unknown` i stan nienumeryczny dają „brak danych” na tym węźle i brak
 wstęgi), odświeża się przy każdej zmianie stanu w Home Assistant bez odpytywania i nie wysyła żądań poza Home Assistant.
-Opcje: `title`, `theme` (`auto` podąża za trybem ciemnym Home Assistant, `light`, `dark`) i `entry` (wpis konfiguracji,
-potrzebny tylko przy dwóch lub więcej instalacjach Energy Compass). Poniżej 300 px przechodzi na układ kompaktowy,
+Opcje: `title`, `theme` (`auto` podąża za trybem ciemnym Home Assistant, `light`, `dark`), `entry` (wpis konfiguracji,
+potrzebny tylko przy dwóch lub więcej instalacjach Energy Compass) i `devices` (patrz niżej). Poniżej 300 px przechodzi na układ kompaktowy,
 a przy ograniczonym ruchu nie rysuje animacji.
+
+Karta może też pokazać, dokąd idzie moc domu. W edytorze wizualnym sekcja **Urządzenia w domu** przyjmuje do 6 encji mocy
+(`device_class: power` albo jednostka W / kW; sześciu czujników `flow_*` edytor nie proponuje), każdą z opcjonalną nazwą
+(domyślnie nazwa encji) i ikoną, w ustawionej kolejności; zmiana działa od razu, bez restartu i bez YAML. W YAML:
+`devices: [{entity: sensor.heat_pump_power, name: Pompa ciepła, icon: mdi:heat-pump}]`. Z urządzeniami wstęgi idą z węzła domu
+do każdego urządzenia i do **Pozostałe** = max(0, dom − Σ urządzeń), np. dom 3000 W, pompa ciepła 1800 W, bojler 700 W →
+Pozostałe 500 W; urządzenie powyżej mocy domu pokazuje zmierzoną wartość, Pozostałe to 0 W i bez wstęgi. Urządzenie `unavailable`,
+`unknown` lub nienumeryczne pokazuje „brak danych” i nie wchodzi do sumy; poniżej 20 W wstęga nie jest rysowana, a wartość
+zostaje w węźle. Siódme urządzenie odrzuca edytor (komunikat o limicie) i `setConfig`. Bez urządzeń karta działa jak dotąd.
 
 Cena zakupu i sprzedaży teraz to `buy_per_kwh` i `sell_per_kwh` z wiersza `plan.intervals`, którego
 [początek, koniec) zawiera bieżący czas, niezależnie od źródła ceny (stała, encja, prognoza jak RCE czy
@@ -3357,7 +3366,7 @@ Dopóki integracja jest zainstalowana, Home Assistant pokazuje o tym jedno powia
 | --- | --- |
 | `complete` | Pełne pokrycie odniesienia, wszystkie próby udane. |
 | `available_reference_horizon` | Pokrycie źródeł krótsze niż żądany horyzont odniesienia; percentyle z dostępnych danych. |
-| `reference_horizon_uncovered` | Zarezerwowany w tłumaczeniach; nie jest emitowany w 0.1.51. |
+| `reference_horizon_uncovered` | Zarezerwowany w tłumaczeniach; nie jest emitowany w 0.1.52. |
 | `reference_probe_failed` | Co najmniej jedna próba odniesienia nie powiodła się lub zabrakło czasu. |
 | `short_source_coverage` | Pokrycie cen/prognoz kończy się przed żądanym horyzontem planowania. |
 | `current_guidance_unavailable` | Próba dla bieżącego przedziału nieznana; późniejsze okna mogą być poprawne. |

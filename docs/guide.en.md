@@ -4,7 +4,7 @@
 
 This guide explains what Energy Compass does, every state its entities can report and the
 conditions that produce each state, and the six dispatch strategies. It describes release
-**0.1.51**. The mathematical contract behind each rule lives in [model and limitations](model.md);
+**0.1.52**. The mathematical contract behind each rule lives in [model and limitations](model.md);
 installation is described in the [Installation](#installation) section, and dashboards in the
 [installation guide](installation.md).
 
@@ -921,9 +921,18 @@ animated ribbons, plus the operating mode). The integration serves the card itse
 update and a browser reload it is in the card picker; there is no resource to add and nothing to install. The card reads only
 these sensors (kW and MW are converted to W; `unavailable`, `unknown` and a non-numeric state show "brak danych" on that node
 and draw no ribbon), refreshes on every state push of Home Assistant without polling, and sends no request outside Home
-Assistant. Options: `title`, `theme` (`auto` follows the Home Assistant dark mode, `light`, `dark`) and `entry` (the config entry, needed
-only with two or more Energy Compass installations). Below 300 px it switches to the compact layout, and with reduced motion
+Assistant. Options: `title`, `theme` (`auto` follows the Home Assistant dark mode, `light`, `dark`), `entry` (the config entry, needed
+only with two or more Energy Compass installations) and `devices` (see below). Below 300 px it switches to the compact layout, and with reduced motion
 it draws no animation.
+
+The card can also show where the home's power goes. In the visual editor, **Urządzenia w domu** (devices in the home) takes up
+to 6 power entities (`device_class: power`, or unit W / kW; the six `flow_*` sensors are not offered), each with an optional name
+(default: the entity's name) and icon, in the order you set; the change applies at once, without a restart or YAML. In YAML:
+`devices: [{entity: sensor.heat_pump_power, name: Heat pump, icon: mdi:heat-pump}]`. With devices, ribbons run from the home node
+to every device and to **Pozostałe** = max(0, home − Σ devices), e.g. home 3000 W, heat pump 1800 W, boiler 700 W → Pozostałe 500 W;
+a device above the home load shows its measured value, Pozostałe is 0 W and has no ribbon. A device that is `unavailable`, `unknown`
+or not a number shows "brak danych" and is left out of the sum; below 20 W the ribbon is not drawn but the value stays on the node.
+A seventh device is refused by the editor (limit message) and by `setConfig`. Without devices the card is unchanged.
 
 Buy and sell price now read `buy_per_kwh` and `sell_per_kwh` of the `plan.intervals` row whose
 [start, end) contains the current time, whatever the price source (fixed, entity, forecast such as RCE or
@@ -3309,7 +3318,7 @@ While the integration is installed, Home Assistant shows one repair notice about
 | --- | --- |
 | `complete` | Full reference coverage, all probes succeeded. |
 | `available_reference_horizon` | Source coverage shorter than the requested reference horizon; percentiles use what exists. |
-| `reference_horizon_uncovered` | Reserved in translations; not emitted by 0.1.51. |
+| `reference_horizon_uncovered` | Reserved in translations; not emitted by 0.1.52. |
 | `reference_probe_failed` | At least one reference probe failed or timed out. |
 | `short_source_coverage` | Price/forecast coverage ends before the requested planning horizon. |
 | `current_guidance_unavailable` | Current interval probe unknown; later windows may still be valid. |

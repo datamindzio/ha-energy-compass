@@ -156,7 +156,7 @@
 <p><a href="guide.en.html">English</a> · <strong>Polski</strong></p>
 <p>Przewodnik opisuje działanie Energy Compass, wszystkie stany, jakie mogą zgłaszać jego encje,
 warunki, w których każdy stan występuje, oraz sześć strategii dyspozycji. Dotyczy wersji
-<strong>0.1.51</strong>. Matematyczny kontrakt każdej reguły opisuje <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/model.md">model i ograniczenia</a> (EN), a
+<strong>0.1.52</strong>. Matematyczny kontrakt każdej reguły opisuje <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/model.md">model i ograniczenia</a> (EN), a
 instalację opisuje sekcja <a href="#instalacja">Instalacja</a>, a dashboardy — <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/installation.md">przewodnik instalacji</a> (EN).</p>
 <p>Energy Compass jest <strong>doradczy</strong>. Liczy plan i publikuje go jako encje Home Assistant. Wysyła
 powiadomienia tylko po ich włączeniu (zob. <a href="#powiadomienia-o-oknach">Powiadomienia o oknach</a>), a
@@ -1602,9 +1602,17 @@ z animowanymi wstęgami oraz tryb pracy). Integracja sama serwuje kartę i ją r
 i odświeżeniu przeglądarki jest w wyborze kart; nie dodaje się żadnego zasobu i niczego się nie instaluje. Karta czyta tylko
 te czujniki (kW i MW przelicza na W; <code>unavailable</code>, <code>unknown</code> i stan nienumeryczny dają „brak danych” na tym węźle i brak
 wstęgi), odświeża się przy każdej zmianie stanu w Home Assistant bez odpytywania i nie wysyła żądań poza Home Assistant.
-Opcje: <code>title</code>, <code>theme</code> (<code>auto</code> podąża za trybem ciemnym Home Assistant, <code>light</code>, <code>dark</code>) i <code>entry</code> (wpis konfiguracji,
-potrzebny tylko przy dwóch lub więcej instalacjach Energy Compass). Poniżej 300 px przechodzi na układ kompaktowy,
+Opcje: <code>title</code>, <code>theme</code> (<code>auto</code> podąża za trybem ciemnym Home Assistant, <code>light</code>, <code>dark</code>), <code>entry</code> (wpis konfiguracji,
+potrzebny tylko przy dwóch lub więcej instalacjach Energy Compass) i <code>devices</code> (patrz niżej). Poniżej 300 px przechodzi na układ kompaktowy,
 a przy ograniczonym ruchu nie rysuje animacji.</p>
+<p>Karta może też pokazać, dokąd idzie moc domu. W edytorze wizualnym sekcja <strong>Urządzenia w domu</strong> przyjmuje do 6 encji mocy
+(<code>device_class: power</code> albo jednostka W / kW; sześciu czujników <code>flow_*</code> edytor nie proponuje), każdą z opcjonalną nazwą
+(domyślnie nazwa encji) i ikoną, w ustawionej kolejności; zmiana działa od razu, bez restartu i bez YAML. W YAML:
+<code>devices: [{entity: sensor.heat_pump_power, name: Pompa ciepła, icon: mdi:heat-pump}]</code>. Z urządzeniami wstęgi idą z węzła domu
+do każdego urządzenia i do <strong>Pozostałe</strong> = max(0, dom − Σ urządzeń), np. dom 3000 W, pompa ciepła 1800 W, bojler 700 W →
+Pozostałe 500 W; urządzenie powyżej mocy domu pokazuje zmierzoną wartość, Pozostałe to 0 W i bez wstęgi. Urządzenie <code>unavailable</code>,
+<code>unknown</code> lub nienumeryczne pokazuje „brak danych” i nie wchodzi do sumy; poniżej 20 W wstęga nie jest rysowana, a wartość
+zostaje w węźle. Siódme urządzenie odrzuca edytor (komunikat o limicie) i <code>setConfig</code>. Bez urządzeń karta działa jak dotąd.</p>
 <p>Cena zakupu i sprzedaży teraz to <code>buy_per_kwh</code> i <code>sell_per_kwh</code> z wiersza <code>plan.intervals</code>, którego
 [początek, koniec) zawiera bieżący czas, niezależnie od źródła ceny (stała, encja, prognoza jak RCE czy
 Pstryk, taryfa czasowa); mają stan <code>unknown</code>, gdy żaden wiersz nie zawiera „teraz” albo plan nie jest
@@ -4961,7 +4969,7 @@ zostają na liście.</p>
 </tr>
 <tr>
 <td><code>reference_horizon_uncovered</code></td>
-<td>Zarezerwowany w tłumaczeniach; nie jest emitowany w 0.1.51.</td>
+<td>Zarezerwowany w tłumaczeniach; nie jest emitowany w 0.1.52.</td>
 </tr>
 <tr>
 <td><code>reference_probe_failed</code></td>
