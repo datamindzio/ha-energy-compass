@@ -69,7 +69,7 @@ async def _async_register_card(hass) -> None:
 
     A failure is logged and never stops the integration: the card is an extra.
     The `?v=` query follows the manifest version so a browser fetches a new card
-    after an update.
+    after an update; the card loads all its other files from `/<version>/` paths.
     """
     if hass.data.get(FRONTEND_KEY):
         return
@@ -85,8 +85,14 @@ async def _async_register_card(hass) -> None:
             return
         version = (await async_get_integration(hass, DOMAIN)).version
         directory = Path(__file__).parent / "frontend"
+        # The same directory is also served under `<FRONTEND_URL>/<version>`: the card script
+        # imports every module and stylesheet from there, so each release has new URLs for all
+        # of them (FM-F9-19). Registered first so the longer prefix wins in any aiohttp version.
         await http.async_register_static_paths(
-            [StaticPathConfig(FRONTEND_URL, str(directory), False)]
+            [
+                StaticPathConfig(f"{FRONTEND_URL}/{version}", str(directory), False),
+                StaticPathConfig(FRONTEND_URL, str(directory), False),
+            ]
         )
         frontend.add_extra_js_url(hass, f"{FRONTEND_URL}/{CARD_SCRIPT}?v={version}")
     except Exception:
