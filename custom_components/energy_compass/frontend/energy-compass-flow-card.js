@@ -2,22 +2,31 @@
 // Served by the integration from /energy_compass_frontend and registered with `add_extra_js_url`; it reads the six `flow_*` sensors of
 // one config entry, builds the input of the shared rule (`flow/flow-rule.js`) and renders with the shared view (`flow/flow-view.js`).
 // It renders on HA's `set hass` push only: no timer, no polling, nothing fetched from outside HA.
-import { flowRule } from "./flow/flow-rule.js";
-import { mountFlow } from "./flow/flow-view.js";
-import { deviceCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS } from "./energy-compass-flow-adapter.js";
-import { LABELS, TEXT } from "./energy-compass-flow-texts.js";
-import { addDevice, editorView, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, rowControls, rowLabels, setEntity, setIcon, setName } from "./energy-compass-flow-devices.js";
+
+// Every module the card loads is fetched under `/energy_compass_frontend/<version>/` (the integration serves the same directory there),
+// so an update changes the URL of every file, the vendored view's own `./flow-anim.js` and the adapter's `./…-texts.js` included
+// (ADR-0052 §1, FM-F9-19). The version is this script's own `?v=`; without it (tests, a dev checkout) the siblings load by plain relative URL.
+const VERSION = new URL(import.meta.url).searchParams.get("v");
+const BASE = VERSION ? new URL(`./${encodeURIComponent(VERSION)}/`, import.meta.url).pathname : "";
+const [{ flowRule }, { mountFlow }, { deviceCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS }, { LABELS, TEXT }, { addDevice, editorView, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, rowControls, rowLabels, setEntity, setIcon, setName }] = await Promise.all(
+  VERSION
+    ? [
+        import(`${BASE}flow/flow-rule.js`),
+        import(`${BASE}flow/flow-view.js`),
+        import(`${BASE}energy-compass-flow-adapter.js`),
+        import(`${BASE}energy-compass-flow-texts.js`),
+        import(`${BASE}energy-compass-flow-devices.js`),
+      ]
+    : [import("./flow/flow-rule.js"), import("./flow/flow-view.js"), import("./energy-compass-flow-adapter.js"), import("./energy-compass-flow-texts.js"), import("./energy-compass-flow-devices.js")],
+);
 
 const CARD = "energy-compass-flow-card";
 const EDITOR = `${CARD}-editor`;
 const WIDE_FROM_PX = 360;
 
-/** `./name` next to this script, with the script's own `?v=<version>` so an update never keeps an old file */
+/** `./name` next to this script: under the versioned path when the script has a `?v=`, so an update never keeps an old file */
 function sibling(name) {
-  const here = new URL(import.meta.url);
-  const url = new URL(name, here);
-  url.search = here.search ? `?v=${here.searchParams.get("v") ?? ""}` : "";
-  return url.pathname + url.search;
+  return new URL(name, VERSION ? new URL(BASE, import.meta.url) : import.meta.url).pathname;
 }
 
 function el(tag, attrs, ...kids) {
