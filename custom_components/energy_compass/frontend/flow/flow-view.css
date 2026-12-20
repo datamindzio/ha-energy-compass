@@ -36,7 +36,7 @@
 .ecf .pt-pv{fill:var(--on-cta);stroke:var(--f-pv)}.ecf .pt-grid{fill:var(--on-accent);stroke:var(--f-grid)}.ecf .pt-batt{fill:var(--on-accent);stroke:var(--f-batt)}.ecf .pt-home{fill:var(--on-accent);stroke:var(--f-home)}
 .ecf .tiles{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
 .ecf .tile{background:var(--bg);border:1px solid var(--divider);border-radius:var(--r-ctl);padding:8px;border-top:4px solid var(--c);font-size:var(--fs-meta)}
-.ecf .tile.idle{--c:var(--bar-off)}.ecf .tile .v{font-size:18px;font-weight:700;color:var(--text)}.ecf .tile .src{overflow-wrap:anywhere;color:var(--text-muted)}
+.ecf .tile.idle{--c:var(--bar-off)}.ecf .tile .v{font-size:18px;font-weight:700;color:var(--text)}.ecf .tile .v.nodata{font-size:var(--fs-meta);font-weight:600;line-height:22px;color:var(--text-muted);white-space:nowrap}.ecf .tile .src{overflow-wrap:anywhere;color:var(--text-muted)}
 .ecf .lst .tt{font-size:var(--fs-meta);font-weight:600;color:var(--text-muted)}
 .ecf .lst dl{display:grid;grid-template-columns:1fr auto;margin:0}.ecf .lst dt,.ecf .lst dd{margin:0;min-height:24px;line-height:24px}.ecf .lst dd{text-align:right}
 .ecf .sw{display:inline-block;width:10px;height:10px;margin-right:6px;background:var(--c)}

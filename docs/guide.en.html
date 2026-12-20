@@ -156,7 +156,7 @@
 <p><strong>English</strong> · <a href="guide.pl.html">Polski</a></p>
 <p>This guide explains what Energy Compass does, every state its entities can report and the
 conditions that produce each state, and the six dispatch strategies. It describes release
-<strong>0.1.51</strong>. The mathematical contract behind each rule lives in <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/model.md">model and limitations</a>;
+<strong>0.1.52</strong>. The mathematical contract behind each rule lives in <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/model.md">model and limitations</a>;
 installation is described in the <a href="#installation">Installation</a> section, and dashboards in the
 <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/installation.md">installation guide</a>.</p>
 <p>Energy Compass is <strong>advisory</strong>. It computes a plan and publishes it as Home Assistant entities. It
@@ -1586,9 +1586,17 @@ animated ribbons, plus the operating mode). The integration serves the card itse
 update and a browser reload it is in the card picker; there is no resource to add and nothing to install. The card reads only
 these sensors (kW and MW are converted to W; <code>unavailable</code>, <code>unknown</code> and a non-numeric state show "brak danych" on that node
 and draw no ribbon), refreshes on every state push of Home Assistant without polling, and sends no request outside Home
-Assistant. Options: <code>title</code>, <code>theme</code> (<code>auto</code> follows the Home Assistant dark mode, <code>light</code>, <code>dark</code>) and <code>entry</code> (the config entry, needed
-only with two or more Energy Compass installations). Below 300 px it switches to the compact layout, and with reduced motion
+Assistant. Options: <code>title</code>, <code>theme</code> (<code>auto</code> follows the Home Assistant dark mode, <code>light</code>, <code>dark</code>), <code>entry</code> (the config entry, needed
+only with two or more Energy Compass installations) and <code>devices</code> (see below). Below 300 px it switches to the compact layout, and with reduced motion
 it draws no animation.</p>
+<p>The card can also show where the home's power goes. In the visual editor, <strong>Urządzenia w domu</strong> (devices in the home) takes up
+to 6 power entities (<code>device_class: power</code>, or unit W / kW; the six <code>flow_*</code> sensors are not offered), each with an optional name
+(default: the entity's name) and icon, in the order you set; the change applies at once, without a restart or YAML. In YAML:
+<code>devices: [{entity: sensor.heat_pump_power, name: Heat pump, icon: mdi:heat-pump}]</code>. With devices, ribbons run from the home node
+to every device and to <strong>Pozostałe</strong> = max(0, home − Σ devices), e.g. home 3000 W, heat pump 1800 W, boiler 700 W → Pozostałe 500 W;
+a device above the home load shows its measured value, Pozostałe is 0 W and has no ribbon. A device that is <code>unavailable</code>, <code>unknown</code>
+or not a number shows "brak danych" and is left out of the sum; below 20 W the ribbon is not drawn but the value stays on the node.
+A seventh device is refused by the editor (limit message) and by <code>setConfig</code>. Without devices the card is unchanged.</p>
 <p>Buy and sell price now read <code>buy_per_kwh</code> and <code>sell_per_kwh</code> of the <code>plan.intervals</code> row whose
 [start, end) contains the current time, whatever the price source (fixed, entity, forecast such as RCE or
 Pstryk, tariff schedule); they are <code>unknown</code> when no row contains now or the plan is neither valid nor
@@ -4913,7 +4921,7 @@ open Energy Compass in HACS and use <strong>Redownload</strong> to pick a 0.1.x 
 </tr>
 <tr>
 <td><code>reference_horizon_uncovered</code></td>
-<td>Reserved in translations; not emitted by 0.1.51.</td>
+<td>Reserved in translations; not emitted by 0.1.52.</td>
 </tr>
 <tr>
 <td><code>reference_probe_failed</code></td>

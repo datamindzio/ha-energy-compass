@@ -1,5 +1,6 @@
 // Adapter from Home Assistant states to the flow view's input (docs/design/S-067.md §3.3, §3.4; ADR-0052 §2, §3; FM-F9-20).
 // Pure: no DOM, no hass object kept, no timers. The card owns the DOM; the numbers and the shapes come from `flow/flow-rule.js`.
+import { flowRule } from "./flow/flow-rule.js";
 import { TEXT } from "./energy-compass-flow-texts.js";
 
 export const PLATFORM = "energy_compass";
@@ -63,9 +64,49 @@ export function resolveTheme(config, hass) {
 
 export const isCompact = (widthPx) => widthPx < COMPACT_BELOW_PX;
 
+export const MAX_DEVICES = 6;
+
 export function validateConfig(config) {
   if (config?.theme !== undefined && !THEMES.includes(config.theme)) throw new Error(TEXT["card.err_theme"]);
+  const devices = config?.devices;
+  if (devices !== undefined) {
+    if (!Array.isArray(devices)) throw new Error(TEXT["card.err_devices"]);
+    if (devices.length > MAX_DEVICES) throw new Error(TEXT["card.err_devices_limit"]);
+    for (const d of devices) if (typeof d?.entity !== "string" || d.entity === "") throw new Error(TEXT["card.err_device_entity"]);
+  }
   return config;
+}
+
+// ---- device layer (docs/design/S-068.md §3.5) ----------------------------------------------------------------------------------------------
+
+const configDevices = (config) => (Array.isArray(config?.devices) ? config.devices : []);
+const text = (v) => (typeof v === "string" && v !== "" ? v : null);
+
+/** the name a device row shows: the config name, else HA's friendly name (follows a rename), else the entity id */
+export const deviceName = (device, state) => text(device?.name) ?? text(state?.attributes?.friendly_name) ?? device?.entity ?? "";
+
+/** config.devices -> [{p_w, name, icon}] in config order; `states` = `hass.states` */
+export function devicesOf(config, states) {
+  return configDevices(config).map((d) => ({ p_w: numberOf(states?.[d.entity]), name: deviceName(d, states?.[d.entity]), icon: text(d.icon) }));
+}
+
+/** the shared rule's output with the device layer; each `devices[i]` also carries `name` and `icon` (the rule stays pure numbers) */
+export function flowWithDevices(measurement, config, states) {
+  const devices = devicesOf(config, states);
+  const out = flowRule({ ...measurement, devices: devices.map(({ p_w }) => ({ p_w })) });
+  return { ...out, devices: out.devices.map((d, i) => ({ ...d, name: devices[i].name, icon: devices[i].icon })) };
+}
+
+export const deviceEntityIds = (config) => configDevices(config).map((d) => d.entity);
+
+/** true when a device entity's state object differs (identity) between two `hass.states` maps */
+export const deviceStatesChanged = (prev, next, config) => deviceEntityIds(config).some((id) => prev?.[id] !== next?.[id]);
+
+/** the rows `getCardSize()` adds for `count` devices (+ „Pozostałe”) */
+export function deviceCardSize(count, compact) {
+  if (!count) return 0;
+  const m = count + 1;
+  return compact ? Math.ceil((8 + 17 + m * 24) / 50) : Math.ceil((12 + 1 + 12 + 21 + Math.max(m * 44 + (m - 1) * 8, 68)) / 50);
 }
 
 /**
