@@ -95,7 +95,14 @@ async def test_registration_failure_kinds_map_to_form_errors_and_log_one_warning
     assert (str(status) if status is not None else "-") in message
     assert STAGING_SECRET not in caplog.text
     assert "site_id" not in caplog.text
-    assert "https://" not in caplog.text
+    # Only this integration's own records: the http component (a dependency since S-067)
+    # logs its CORS origins at DEBUG during setup.
+    ours = "\n".join(
+        r.getMessage()
+        for r in caplog.records
+        if r.name.startswith("custom_components.energy_compass")
+    )
+    assert "https://" not in ours
 
 
 async def test_no_baked_secret_for_environment_is_environment_unavailable(
