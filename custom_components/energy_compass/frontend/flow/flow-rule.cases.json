@@ -1,0 +1,213 @@
+{
+  "description": "Live power-flow rule of PRD §3.8 (F9), ADR-0051. Normative for cloud/panel/src/flow/flow-rule.js (panel live view S-063, widget S-066) and its byte-identical copy custom_components/energy_compass/frontend/flow/flow-rule.js in ha-energy-compass (card S-067/S-068, which also keeps a byte-identical copy of THIS file). Inputs are the signed powers of the wire/entities [W]; null = no data. Outputs: node magnitudes [W] (null = no data, shown „brak danych”), ribbons that are DRAWN (w >= dead_zone_w) in rule order, no_flow = no ribbon drawn. Values within `tolerance` (absolute W).",
+  "shared_version": 1,
+  "dead_zone_w": 20,
+  "max_devices": 6,
+  "tolerance": 1e-06,
+  "rules": [
+    "nodes: pv = max(0, pv_w); grid_import = max(0, grid_w); grid_export = max(0, -grid_w); battery_discharge = max(0, battery_w); battery_charge = max(0, -battery_w); home = max(0, load_w); a null input gives null for its node(s) and 0 to the steps below",
+    "sources left: pv, battery_discharge, grid_import; sinks right: home, battery_charge, grid_export",
+    "steps in this order, each takes w = min(remaining source, remaining sink) and subtracts w from both: 1 pv->home, 2 battery_discharge->home, 3 grid_import->home, 4 pv->battery_charge, 5 grid_import->battery_charge, 6 pv->grid_export, 7 battery_discharge->grid_export",
+    "the rest (inverter losses, measurement mismatch) is not drawn; nodes show the measured values",
+    "a ribbon is drawn iff w >= dead_zone_w (computed amounts are subtracted first, the dead zone only hides); no ribbon drawn -> no_flow = true („brak przepływu”)",
+    "device layer (S-068, HA card only): devices = the user's appliances in card order, at most max_devices (more are ignored); device node = max(0, p_w), null = no data (excluded from the sum, no ribbon); ribbon home->device = device value as measured; rest = max(0, home - sum of the non-null device values); ribbon home->rest drawn iff rest >= dead_zone_w; device ribbon drawn iff value >= dead_zone_w; with 0 devices: no device layer and no rest node (devices = [] and rest = null in out); home null (no data) with devices: device values still shown (as above), every device ribbon not drawn (no ribbon leaves a no-data node) and rest = {w: null, drawn: false} („brak danych”)"
+  ],
+  "cases": [
+    {
+      "name": "E1_pv_feeds_home_charge_and_export",
+      "prd": "PRD F9 example E1",
+      "in": { "pv_w": 3000, "grid_w": -700, "battery_w": -1500, "load_w": 800 },
+      "out": {
+        "nodes": { "pv": 3000, "battery_discharge": 0, "grid_import": 0, "home": 800, "battery_charge": 1500, "grid_export": 700 },
+        "ribbons": [
+          { "from": "pv", "to": "home", "w": 800 },
+          { "from": "pv", "to": "battery_charge", "w": 1500 },
+          { "from": "pv", "to": "grid_export", "w": 700 }
+        ],
+        "no_flow": false
+      }
+    },
+    {
+      "name": "E2_battery_and_grid_feed_home_at_night",
+      "prd": "PRD F9 example E2",
+      "in": { "pv_w": 0, "grid_w": 300, "battery_w": 1200, "load_w": 1500 },
+      "out": {
+        "nodes": { "pv": 0, "battery_discharge": 1200, "grid_import": 300, "home": 1500, "battery_charge": 0, "grid_export": 0 },
+        "ribbons": [
+          { "from": "battery_discharge", "to": "home", "w": 1200 },
+          { "from": "grid_import", "to": "home", "w": 300 }
+        ],
+        "no_flow": false
+      }
+    },
+    {
+      "name": "E3_grid_charge_with_some_pv",
+      "prd": "PRD F9 example E3",
+      "in": { "pv_w": 500, "grid_w": 2500, "battery_w": -2000, "load_w": 1000 },
+      "out": {
+        "nodes": { "pv": 500, "battery_discharge": 0, "grid_import": 2500, "home": 1000, "battery_charge": 2000, "grid_export": 0 },
+        "ribbons": [
+          { "from": "pv", "to": "home", "w": 500 },
+          { "from": "grid_import", "to": "home", "w": 500 },
+          { "from": "grid_import", "to": "battery_charge", "w": 2000 }
+        ],
+        "no_flow": false
+      }
+    },
+    {
+      "name": "E4_all_below_dead_zone_no_flow",
+      "prd": "PRD F9 example E4",
+      "in": { "pv_w": 15, "grid_w": 10, "battery_w": 0, "load_w": 25 },
+      "out": {
+        "nodes": { "pv": 15, "battery_discharge": 0, "grid_import": 10, "home": 25, "battery_charge": 0, "grid_export": 0 },
+        "ribbons": [],
+        "no_flow": true
+      }
+    },
+    {
+      "name": "edge_battery_discharge_exports_step_7",
+      "in": { "pv_w": 0, "grid_w": -1500, "battery_w": 2000, "load_w": 500 },
+      "out": {
+        "nodes": { "pv": 0, "battery_discharge": 2000, "grid_import": 0, "home": 500, "battery_charge": 0, "grid_export": 1500 },
+        "ribbons": [
+          { "from": "battery_discharge", "to": "home", "w": 500 },
+          { "from": "battery_discharge", "to": "grid_export", "w": 1500 }
+        ],
+        "no_flow": false
+      }
+    },
+    {
+      "name": "edge_mismatch_rest_not_drawn",
+      "in": { "pv_w": 3000, "grid_w": 0, "battery_w": 0, "load_w": 2900 },
+      "out": {
+        "nodes": { "pv": 3000, "battery_discharge": 0, "grid_import": 0, "home": 2900, "battery_charge": 0, "grid_export": 0 },
+        "ribbons": [ { "from": "pv", "to": "home", "w": 2900 } ],
+        "no_flow": false
+      }
+    },
+    {
+      "name": "edge_exactly_dead_zone_is_drawn_just_below_is_not",
+      "in": { "pv_w": 20, "grid_w": 19.9, "battery_w": 0, "load_w": 39.9 },
+      "out": {
+        "nodes": { "pv": 20, "battery_discharge": 0, "grid_import": 19.9, "home": 39.9, "battery_charge": 0, "grid_export": 0 },
+        "ribbons": [ { "from": "pv", "to": "home", "w": 20 } ],
+        "no_flow": false
+      }
+    },
+    {
+      "name": "edge_small_amount_is_subtracted_before_hiding",
+      "in": { "pv_w": 1000, "grid_w": -985, "battery_w": 0, "load_w": 15 },
+      "out": {
+        "nodes": { "pv": 1000, "battery_discharge": 0, "grid_import": 0, "home": 15, "battery_charge": 0, "grid_export": 985 },
+        "ribbons": [ { "from": "pv", "to": "grid_export", "w": 985 } ],
+        "no_flow": false
+      }
+    },
+    {
+      "name": "edge_negative_pv_and_load_readings_are_zero",
+      "in": { "pv_w": -6, "grid_w": 400, "battery_w": 0, "load_w": -3 },
+      "out": {
+        "nodes": { "pv": 0, "battery_discharge": 0, "grid_import": 400, "home": 0, "battery_charge": 0, "grid_export": 0 },
+        "ribbons": [],
+        "no_flow": true
+      }
+    },
+    {
+      "name": "edge_null_battery_node_no_data_rest_works",
+      "prd": "S-067 c6",
+      "in": { "pv_w": 2000, "grid_w": -500, "battery_w": null, "load_w": 1500 },
+      "out": {
+        "nodes": { "pv": 2000, "battery_discharge": null, "grid_import": 0, "home": 1500, "battery_charge": null, "grid_export": 500 },
+        "ribbons": [
+          { "from": "pv", "to": "home", "w": 1500 },
+          { "from": "pv", "to": "grid_export", "w": 500 }
+        ],
+        "no_flow": false
+      }
+    },
+    {
+      "name": "S068_devices_rest_500",
+      "prd": "S-068 c2 first example",
+      "in": { "pv_w": 3000, "grid_w": 0, "battery_w": 0, "load_w": 3000, "devices": [ { "p_w": 1800 }, { "p_w": 700 } ] },
+      "out": {
+        "nodes": { "pv": 3000, "battery_discharge": 0, "grid_import": 0, "home": 3000, "battery_charge": 0, "grid_export": 0 },
+        "ribbons": [ { "from": "pv", "to": "home", "w": 3000 } ],
+        "no_flow": false,
+        "devices": [ { "w": 1800, "drawn": true }, { "w": 700, "drawn": true } ],
+        "rest": { "w": 500, "drawn": true }
+      }
+    },
+    {
+      "name": "S068_device_above_home_rest_zero_not_drawn",
+      "prd": "S-068 c2 second example",
+      "in": { "pv_w": 0, "grid_w": 1000, "battery_w": 0, "load_w": 1000, "devices": [ { "p_w": 1200 } ] },
+      "out": {
+        "nodes": { "pv": 0, "battery_discharge": 0, "grid_import": 1000, "home": 1000, "battery_charge": 0, "grid_export": 0 },
+        "ribbons": [ { "from": "grid_import", "to": "home", "w": 1000 } ],
+        "no_flow": false,
+        "devices": [ { "w": 1200, "drawn": true } ],
+        "rest": { "w": 0, "drawn": false }
+      }
+    },
+    {
+      "name": "S068_unavailable_device_not_in_sum",
+      "prd": "S-068 c3",
+      "in": { "pv_w": 0, "grid_w": 2000, "battery_w": 0, "load_w": 2000, "devices": [ { "p_w": null }, { "p_w": 500 } ] },
+      "out": {
+        "nodes": { "pv": 0, "battery_discharge": 0, "grid_import": 2000, "home": 2000, "battery_charge": 0, "grid_export": 0 },
+        "ribbons": [ { "from": "grid_import", "to": "home", "w": 2000 } ],
+        "no_flow": false,
+        "devices": [ { "w": null, "drawn": false }, { "w": 500, "drawn": true } ],
+        "rest": { "w": 1500, "drawn": true }
+      }
+    },
+    {
+      "name": "S068_small_device_value_shown_ribbon_hidden",
+      "prd": "S-068 c6",
+      "in": { "pv_w": 0, "grid_w": 600, "battery_w": 0, "load_w": 600, "devices": [ { "p_w": 12 } ] },
+      "out": {
+        "nodes": { "pv": 0, "battery_discharge": 0, "grid_import": 600, "home": 600, "battery_charge": 0, "grid_export": 0 },
+        "ribbons": [ { "from": "grid_import", "to": "home", "w": 600 } ],
+        "no_flow": false,
+        "devices": [ { "w": 12, "drawn": false } ],
+        "rest": { "w": 588, "drawn": true }
+      }
+    },
+    {
+      "name": "S068_no_devices_no_rest_node",
+      "prd": "S-068 c5",
+      "in": { "pv_w": 0, "grid_w": 600, "battery_w": 0, "load_w": 600, "devices": [] },
+      "out": {
+        "nodes": { "pv": 0, "battery_discharge": 0, "grid_import": 600, "home": 600, "battery_charge": 0, "grid_export": 0 },
+        "ribbons": [ { "from": "grid_import", "to": "home", "w": 600 } ],
+        "no_flow": false,
+        "devices": [],
+        "rest": null
+      }
+    },
+    {
+      "name": "S068_seventh_device_ignored",
+      "prd": "S-068 c4 (the rule's own guard; the editor refuses the 7th)",
+      "in": { "pv_w": 0, "grid_w": 700, "battery_w": 0, "load_w": 700, "devices": [ { "p_w": 100 }, { "p_w": 100 }, { "p_w": 100 }, { "p_w": 100 }, { "p_w": 100 }, { "p_w": 100 }, { "p_w": 100 } ] },
+      "out": {
+        "nodes": { "pv": 0, "battery_discharge": 0, "grid_import": 700, "home": 700, "battery_charge": 0, "grid_export": 0 },
+        "ribbons": [ { "from": "grid_import", "to": "home", "w": 700 } ],
+        "no_flow": false,
+        "devices": [ { "w": 100, "drawn": true }, { "w": 100, "drawn": true }, { "w": 100, "drawn": true }, { "w": 100, "drawn": true }, { "w": 100, "drawn": true }, { "w": 100, "drawn": true } ],
+        "rest": { "w": 100, "drawn": true }
+      }
+    },
+    {
+      "name": "S068_null_home_rest_no_data",
+      "prd": "S-068 c3 applied to Dom (S-067 c6); docs/design/S-068.md §3.3 row 6",
+      "in": { "pv_w": 2000, "grid_w": -2000, "battery_w": 0, "load_w": null, "devices": [ { "p_w": 1800 }, { "p_w": 700 } ] },
+      "out": {
+        "nodes": { "pv": 2000, "battery_discharge": 0, "grid_import": 0, "home": null, "battery_charge": 0, "grid_export": 2000 },
+        "ribbons": [ { "from": "pv", "to": "grid_export", "w": 2000 } ],
+        "no_flow": false,
+        "devices": [ { "w": 1800, "drawn": false }, { "w": 700, "drawn": false } ],
+        "rest": { "w": null, "drawn": false }
+      }
+    }
+  ]
+}

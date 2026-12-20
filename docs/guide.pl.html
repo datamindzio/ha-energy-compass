@@ -1597,6 +1597,14 @@ witryny), bez restartu jego kolejki wysyłki. <strong>Rekonfiguracja</strong> za
 </tr>
 </tbody>
 </table></section>
+<p>Sześć czujników <code>flow_*</code> zasila kartę <strong>Energy Compass — przepływ</strong> (przepływ mocy na żywo: PV, sieć, bateria i dom
+z animowanymi wstęgami oraz tryb pracy). Integracja sama serwuje kartę i ją rejestruje, więc po instalacji lub aktualizacji
+i odświeżeniu przeglądarki jest w wyborze kart; nie dodaje się żadnego zasobu i niczego się nie instaluje. Karta czyta tylko
+te czujniki (kW i MW przelicza na W; <code>unavailable</code>, <code>unknown</code> i stan nienumeryczny dają „brak danych” na tym węźle i brak
+wstęgi), odświeża się przy każdej zmianie stanu w Home Assistant bez odpytywania i nie wysyła żądań poza Home Assistant.
+Opcje: <code>title</code>, <code>theme</code> (<code>auto</code> podąża za trybem ciemnym Home Assistant, <code>light</code>, <code>dark</code>) i <code>entry</code> (wpis konfiguracji,
+potrzebny tylko przy dwóch lub więcej instalacjach Energy Compass). Poniżej 300 px przechodzi na układ kompaktowy,
+a przy ograniczonym ruchu nie rysuje animacji.</p>
 <p>Cena zakupu i sprzedaży teraz to <code>buy_per_kwh</code> i <code>sell_per_kwh</code> z wiersza <code>plan.intervals</code>, którego
 [początek, koniec) zawiera bieżący czas, niezależnie od źródła ceny (stała, encja, prognoza jak RCE czy
 Pstryk, taryfa czasowa); mają stan <code>unknown</code>, gdy żaden wiersz nie zawiera „teraz” albo plan nie jest
