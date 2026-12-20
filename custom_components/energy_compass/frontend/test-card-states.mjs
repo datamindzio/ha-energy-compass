@@ -1,5 +1,5 @@
 // S-067 §3.5 (T-691 dev test): the card-level states of the card, driven through `set hass` with a minimal fake DOM.
-// The ready state (the shared view) is covered by the vendored view's own tests in ems; here only what the card decides.
+// The vendored view's own behaviour is covered by its tests in ems; here what the card decides, including which of host and status is visible.
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -14,16 +14,25 @@ class FakeNode {
     this.children = [];
     this.dataset = {};
     this.hidden = false;
-    this.classList = { toggle() {}, add() {} };
+    this.parent = null;
+    this.style = { cssText: "", setProperty() {} };
+    this.classList = { toggle() {}, add() {}, remove() {}, contains: () => false };
+    this.clientWidth = 360;
   }
   setAttribute(k, v) { this.attrs[k] = v; }
-  append(...kids) { this.children.push(...kids); }
-  replaceChildren(...kids) { this.children = kids; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  append(...kids) { for (const k of kids) { if (k instanceof FakeNode) k.parent = this; this.children.push(k); } }
+  replaceChildren(...kids) { this.children = []; this.append(...kids); }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
+  addEventListener() {}
+  removeEventListener() {}
+  getBoundingClientRect() { return { width: 360, height: 300 }; }
   set textContent(v) { this.children = [String(v)]; }
   get text() { return this.children.map((c) => (typeof c === "string" ? c : c.text)).join("|"); }
 }
 
-globalThis.document = { createElement: (tag) => new FakeNode(tag) };
+globalThis.Node = FakeNode;
+globalThis.document = { createElement: (tag) => new FakeNode(tag), createElementNS: (ns, tag) => new FakeNode(tag), addEventListener() {}, removeEventListener() {}, visibilityState: "visible", hidden: false };
 globalThis.HTMLElement = class { attachShadow() { return new FakeNode("shadow"); } };
 globalThis.customElements = { defs: new Map(), get(n) { return this.defs.get(n); }, define(n, c) { this.defs.set(n, c); } };
 globalThis.window = globalThis;
@@ -94,4 +103,40 @@ test("S067_c3_getCardSize_and_getGridOptions", () => {
   const c = card({});
   assert.equal(c.getCardSize(), 9);
   assert.deepEqual(c.getGridOptions(), { columns: 12, min_columns: 6, rows: "auto" });
+});
+
+const POWERS = ["pv_power", "grid_power", "battery_power", "load_power"];
+const live = (value, extra = {}) => ({ state: String(value), last_updated: `t${value}`, attributes: { unit_of_measurement: "W" }, ...extra });
+const gone = { state: "unavailable", last_updated: "t0", attributes: { unit_of_measurement: "W" } };
+const withPowers = (value) => Object.fromEntries(POWERS.map((k) => [`sensor.flow_${k}_a`, value]));
+
+test("S067_c2_a_number_shows_the_chart_host_and_hides_the_status_and_back", () => {
+  const c = card({});
+  c.hass = hassOf(["a"], { ...withPowers(gone), "sensor.flow_pv_power_a": live(3000) });
+  assert.equal(kind(c), "view");
+  assert.equal(c._host.hidden, false, "the chart host is visible when the view is drawn");
+  assert.equal(c._status.hidden, true, "no status box over the chart");
+  assert.equal(c._host.children.length, 1, "the shared view is mounted into the host");
+  assert.equal(c._status.children.length, 0);
+
+  c.hass = hassOf(["a"], withPowers(gone));
+  assert.equal(kind(c), "empty");
+  assert.equal(c._host.hidden, true, "the host is hidden when there is no chart");
+  assert.equal(c._status.hidden, false);
+  assert.equal(c._host.children.length, 0, "the view is destroyed with the empty state");
+
+  c.hass = hassOf(["a"], { ...withPowers(gone), "sensor.flow_load_power_a": live(25) });
+  assert.equal(kind(c), "view", "a number again brings the chart back");
+  assert.equal(c._host.hidden, false);
+  assert.equal(c._status.hidden, true);
+  assert.equal(c._host.children.length, 1);
+});
+
+test("S067_c2_loading_pick_and_not_found_hide_the_host_and_show_the_status", () => {
+  const c = card({});
+  for (const hass of [{}, hassOf(["a", "b"]), hassOf([])]) {
+    c.hass = hass;
+    assert.equal(c._host.hidden, true, kind(c));
+    assert.equal(c._status.hidden, false, kind(c));
+  }
 });

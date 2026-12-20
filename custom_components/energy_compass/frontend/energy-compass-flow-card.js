@@ -101,7 +101,7 @@ class EnergyCompassFlowCard extends HTMLElement {
   }
 
   _setBody(kind, ...content) {
-    this._host.hidden = kind === "view";
+    this._host.hidden = kind !== "view";
     this._status.hidden = kind === "view";
     this._status.replaceChildren(...content);
     if (kind !== "view") this._unmount();
