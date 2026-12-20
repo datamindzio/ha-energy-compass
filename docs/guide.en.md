@@ -916,6 +916,15 @@ reloads.
 | `sensor.<name>_flow_battery_soc` | Flow: battery charge | Przepływ: ładunek baterii | battery SOC in %, read with the SOC unit and sign of the SOC settings (kWh and fraction converted to %) |
 | `sensor.<name>_flow_mode` | Flow: operating mode | Przepływ: tryb pracy | `grid_charge` / `hold` / `sell` / `self_use` / `control_off` / `failsafe` / `unknown`; attributes `balance` and `failsafe_reason`; from the native controller row in Auto mode, with the EMS device mode on from the device's `active_row` (`unknown` without it) |
 
+The six `flow_*` sensors feed the **Energy Compass — przepływ** card (live power flow: PV, grid, battery and home with
+animated ribbons, plus the operating mode). The integration serves the card itself and registers it, so after an install or
+update and a browser reload it is in the card picker; there is no resource to add and nothing to install. The card reads only
+these sensors (kW and MW are converted to W; `unavailable`, `unknown` and a non-numeric state show "brak danych" on that node
+and draw no ribbon), refreshes on every state push of Home Assistant without polling, and sends no request outside Home
+Assistant. Options: `title`, `theme` (`auto` follows the Home Assistant dark mode, `light`, `dark`) and `entry` (the config entry, needed
+only with two or more Energy Compass installations). Below 300 px it switches to the compact layout, and with reduced motion
+it draws no animation.
+
 Buy and sell price now read `buy_per_kwh` and `sell_per_kwh` of the `plan.intervals` row whose
 [start, end) contains the current time, whatever the price source (fixed, entity, forecast such as RCE or
 Pstryk, tariff schedule); they are `unknown` when no row contains now or the plan is neither valid nor

@@ -1581,6 +1581,14 @@ reloads.</p>
 </tr>
 </tbody>
 </table></section>
+<p>The six <code>flow_*</code> sensors feed the <strong>Energy Compass — przepływ</strong> card (live power flow: PV, grid, battery and home with
+animated ribbons, plus the operating mode). The integration serves the card itself and registers it, so after an install or
+update and a browser reload it is in the card picker; there is no resource to add and nothing to install. The card reads only
+these sensors (kW and MW are converted to W; <code>unavailable</code>, <code>unknown</code> and a non-numeric state show "brak danych" on that node
+and draw no ribbon), refreshes on every state push of Home Assistant without polling, and sends no request outside Home
+Assistant. Options: <code>title</code>, <code>theme</code> (<code>auto</code> follows the Home Assistant dark mode, <code>light</code>, <code>dark</code>) and <code>entry</code> (the config entry, needed
+only with two or more Energy Compass installations). Below 300 px it switches to the compact layout, and with reduced motion
+it draws no animation.</p>
 <p>Buy and sell price now read <code>buy_per_kwh</code> and <code>sell_per_kwh</code> of the <code>plan.intervals</code> row whose
 [start, end) contains the current time, whatever the price source (fixed, entity, forecast such as RCE or
 Pstryk, tariff schedule); they are <code>unknown</code> when no row contains now or the plan is neither valid nor

@@ -932,6 +932,15 @@ witryny), bez restartu jego kolejki wysyłki. **Rekonfiguracja** zawsze przeład
 | `sensor.<name>_flow_battery_soc` | Flow: battery charge | Przepływ: ładunek baterii | SOC baterii w %, odczytany z jednostką i znakiem z ustawień SOC (kWh i ułamek przeliczone na %) |
 | `sensor.<name>_flow_mode` | Flow: operating mode | Przepływ: tryb pracy | `grid_charge` / `hold` / `sell` / `self_use` / `control_off` / `failsafe` / `unknown`; atrybuty `balance` i `failsafe_reason`; z wiersza natywnego sterownika w trybie Auto, przy włączonym trybie urządzenia EMS z `active_row` urządzenia (bez niego `unknown`) |
 
+Sześć czujników `flow_*` zasila kartę **Energy Compass — przepływ** (przepływ mocy na żywo: PV, sieć, bateria i dom
+z animowanymi wstęgami oraz tryb pracy). Integracja sama serwuje kartę i ją rejestruje, więc po instalacji lub aktualizacji
+i odświeżeniu przeglądarki jest w wyborze kart; nie dodaje się żadnego zasobu i niczego się nie instaluje. Karta czyta tylko
+te czujniki (kW i MW przelicza na W; `unavailable`, `unknown` i stan nienumeryczny dają „brak danych” na tym węźle i brak
+wstęgi), odświeża się przy każdej zmianie stanu w Home Assistant bez odpytywania i nie wysyła żądań poza Home Assistant.
+Opcje: `title`, `theme` (`auto` podąża za trybem ciemnym Home Assistant, `light`, `dark`) i `entry` (wpis konfiguracji,
+potrzebny tylko przy dwóch lub więcej instalacjach Energy Compass). Poniżej 300 px przechodzi na układ kompaktowy,
+a przy ograniczonym ruchu nie rysuje animacji.
+
 Cena zakupu i sprzedaży teraz to `buy_per_kwh` i `sell_per_kwh` z wiersza `plan.intervals`, którego
 [początek, koniec) zawiera bieżący czas, niezależnie od źródła ceny (stała, encja, prognoza jak RCE czy
 Pstryk, taryfa czasowa); mają stan `unknown`, gdy żaden wiersz nie zawiera „teraz” albo plan nie jest
