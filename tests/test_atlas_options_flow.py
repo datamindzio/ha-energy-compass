@@ -8,6 +8,7 @@ import logging
 import httpx
 import pytest
 import voluptuous as vol
+from homeassistant import config_entries
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.energy_compass.atlas import bridge as bridge_module
@@ -293,8 +294,11 @@ async def test_atlas_survives_a_preview_save(
 
 
 async def test_atlas_survives_reconfigure(
-    recorder_mock, hass, enable_custom_integrations
+    recorder_mock, hass, enable_custom_integrations, freezer
 ):
+    # Park the clock just before a minute boundary so the WindowNotifier per-minute
+    # timer fires deterministically; the save below must not leave it lingering.
+    freezer.move_to("2026-12-20 12:00:59.990")
     entry = _entry(
         hass, atlas={"enabled": True, "environment": "staging", "pv_kwp": 5.0}
     )
@@ -314,6 +318,13 @@ async def test_atlas_survives_reconfigure(
         "environment": "staging",
         "pv_kwp": 5.0,
     }
+    # The save reloads the entry: let that setup and its first solve finish, then
+    # unload, so neither the notifier's minute timer nor a Store write timer outlives
+    # the test.
+    await hass.async_block_till_done(wait_background_tasks=True)
+    if entry.state is config_entries.ConfigEntryState.LOADED:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
 
 
 async def test_pv_kwp_has_no_default_and_is_required_when_enabled(
