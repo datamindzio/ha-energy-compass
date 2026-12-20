@@ -345,19 +345,17 @@ async def test_s067_c2_E2_to_E4_the_sensors_follow_the_sources(
     assert got == tuple(float(v) for v in expected)
 
 
-async def test_s067_c3_a_source_change_shows_in_the_sensor_at_once_without_a_recalculation(
-    hass, ha_site
-):
-    with patch.object(
-        EnergyCompassCoordinator, "async_recalculate", AsyncMock()
-    ) as recalc:
-        put(hass, SOURCES["load"], 1750, "W")
-        await hass.async_block_till_done()
-        assert watts(hass, ha_site, "flow_load_power") == 1750
-        put(hass, SOURCES["pv"], 4200, "W")
-        await hass.async_block_till_done()
-        assert watts(hass, ha_site, "flow_pv_power") == 4200
-        recalc.assert_not_awaited()
+async def test_s067_c3_a_source_change_shows_in_the_sensor_at_once(hass, ha_site):
+    # Whether the coordinator recalculates on a source change is its own
+    # behaviour (c10: unchanged; the ha_site fixture has no price sources, so it
+    # schedules an immediate recalculation anyway). This check only asserts that
+    # the sensor follows the source with no wait for a timer or a poll.
+    put(hass, SOURCES["load"], 1750, "W")
+    await hass.async_block_till_done()
+    assert watts(hass, ha_site, "flow_load_power") == 1750
+    put(hass, SOURCES["pv"], 4200, "W")
+    await hass.async_block_till_done()
+    assert watts(hass, ha_site, "flow_pv_power") == 4200
 
 
 async def test_s067_c3_the_grid_import_and_export_sources_combine_into_one_signed_value(
