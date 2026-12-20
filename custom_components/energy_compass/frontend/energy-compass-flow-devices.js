@@ -69,3 +69,11 @@ export function rowLabels(config, i, states) {
 
 /** `config` = BEFORE the removal; the index is the one AFTER it */
 export const focusAfterRemove = (config, i) => (i < listOf(config).length - 1 ? { target: "row", index: i } : { target: "add" });
+
+/** `config` = BEFORE the move. The same button of the moved row; a disabled button cannot take focus, so at either end it is the opposite arrow */
+export function focusAfterMove(config, i, delta) {
+  const j = i + delta;
+  if (j < 0 || j >= listOf(config).length) return { target: "button", key: `${delta < 0 ? "up" : "down"}${i}` };
+  const key = delta < 0 ? (j === 0 ? "down" : "up") : (j === listOf(config).length - 1 ? "up" : "down");
+  return { target: "button", key: `${key}${j}` };
+}

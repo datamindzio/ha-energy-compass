@@ -6,7 +6,7 @@ import { flowRule } from "./flow/flow-rule.js";
 import { mountFlow } from "./flow/flow-view.js";
 import { deviceCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS } from "./energy-compass-flow-adapter.js";
 import { LABELS, TEXT } from "./energy-compass-flow-texts.js";
-import { addDevice, editorView, eligibleEntities, focusAfterRemove, moveDevice, removeDevice, rowControls, rowLabels, setEntity, setIcon, setName } from "./energy-compass-flow-devices.js";
+import { addDevice, editorView, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, rowControls, rowLabels, setEntity, setIcon, setName } from "./energy-compass-flow-devices.js";
 
 const CARD = "energy-compass-flow-card";
 const EDITOR = `${CARD}-editor`;
@@ -167,6 +167,7 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
     this._section = null;
     this._rendered = "";
     this._focus = null;
+    this._pickers = [];
   }
 
   setConfig(config) {
@@ -208,18 +209,20 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
   /** the device section is rebuilt only when the device list differs from what is drawn, so typing a name keeps its focus */
   _renderDevices() {
     const signature = JSON.stringify(this._config.devices ?? []);
-    if (this._rendered !== "" && signature === this._rendered) return;
+    if (this._rendered !== "" && signature === this._rendered) return this._refreshRows();
     this._rendered = signature;
     const states = this._hass.states ?? {};
-    const flowIds = [...discoverEntries(this._hass).values()].flatMap((e) => Object.values(e.entities));
+    this._pickers = [];
     const picker = (label, value, own, onPick, required) => {
       const p = document.createElement("ha-entity-picker");
       p.hass = this._hass;
       p.label = label;
       p.value = value;
       p.required = required;
+      p.hideClearIcon = required;
       p.allowCustomEntity = false;
-      p.includeEntities = eligibleEntities(states, this._config, { flowEntityIds: flowIds, own });
+      p.includeEntities = this._eligible(own);
+      this._pickers.push({ el: p, own });
       p.style.display = "block";
       p.addEventListener("value-changed", (event) => {
         event.stopPropagation();
@@ -248,6 +251,33 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
     }
     this._section.replaceChildren(header, help, ...rows, ...tail);
     this._applyFocus();
+  }
+
+  _eligible(own) {
+    const flowIds = [...discoverEntries(this._hass).values()].flatMap((e) => Object.values(e.entities));
+    return eligibleEntities(this._hass.states ?? {}, this._config, { flowEntityIds: flowIds, own });
+  }
+
+  /** the rows stay as they are while the list is unchanged: only what depends on HA (entities on offer, friendly names) and on the typed name follows */
+  _refreshRows() {
+    const states = this._hass.states ?? {};
+    for (const { el: p, own } of this._pickers) {
+      p.hass = this._hass;
+      const next = this._eligible(own);
+      if (next.join("|") !== (p.includeEntities ?? []).join("|")) p.includeEntities = next;
+    }
+    this._section.querySelectorAll("ha-icon-picker").forEach((p) => { p.hass = this._hass; });
+    this._section.querySelectorAll(".dev-row").forEach((row, i) => {
+      const d = (this._config.devices ?? [])[i];
+      if (!d) return;
+      const labels = rowLabels(this._config, i, states);
+      for (const [key, label] of [["up", labels.up], ["down", labels.down], ["rm", labels.remove]]) {
+        const b = row.querySelector(`[data-focus="${key}${i}"]`);
+        if (b) { b.label = label; b.setAttribute("aria-label", label); }
+      }
+      const name = row.querySelector("ha-textfield");
+      if (name) name.placeholder = states[d.entity]?.attributes?.friendly_name ?? d.entity;
+    });
   }
 
   _row(d, i, picker, states) {
@@ -279,7 +309,8 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
     icon.addEventListener("value-changed", (event) => {
       event.stopPropagation();
       const v = event.detail?.value ?? "";
-      if (v !== (d.icon ?? "")) this._write(setIcon(this._config, i, v), null, true);
+      // the row is not rebuilt by an icon write, so `d` is stale: compare with the live config
+      if (v !== (this._config.devices?.[i]?.icon ?? "")) this._write(setIcon(this._config, i, v), null, true);
     });
     const entity = picker(TEXT["card.ed_dev_entity"], d.entity, d.entity, (v) => this._write(setEntity(this._config, i, v)), true);
     entity.dataset.focus = `row${i}`;
@@ -287,8 +318,8 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
       el("div", { style: "display:flex;justify-content:space-between;align-items:center" },
         el("span", { style: "font-size:14px;font-weight:500;color:var(--primary-text-color)" }, labels.title),
         el("span", null,
-          button(`up${i}`, "mdi:arrow-up", labels.up, ctl.upDisabled, () => this._write(moveDevice(this._config, i, -1), { target: "button", key: `up${i - 1}` })),
-          button(`down${i}`, "mdi:arrow-down", labels.down, ctl.downDisabled, () => this._write(moveDevice(this._config, i, 1), { target: "button", key: `down${i + 1}` })),
+          button(`up${i}`, "mdi:arrow-up", labels.up, ctl.upDisabled, () => this._write(moveDevice(this._config, i, -1), focusAfterMove(this._config, i, -1))),
+          button(`down${i}`, "mdi:arrow-down", labels.down, ctl.downDisabled, () => this._write(moveDevice(this._config, i, 1), focusAfterMove(this._config, i, 1))),
           button(`rm${i}`, "mdi:delete-outline", labels.remove, false, () => this._write(removeDevice(this._config, i), focusAfterRemove(this._config, i))))),
       entity,
       el("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px" }, name, icon));
@@ -309,7 +340,8 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
     this._config = config;
     if (typing) this._rendered = JSON.stringify(config.devices ?? []);
     this._fire(config);
-    if (!typing) this._renderDevices();
+    if (typing) this._refreshRows();
+    else this._renderDevices();
   }
 
   _fire(config) {
