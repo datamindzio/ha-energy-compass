@@ -433,12 +433,15 @@ export function mountFlow(el, opts) {
     const big = (/** @type {number|null} */ a, /** @type {number|null} */ b) => (a === null && b === null ? null : Math.max(a ?? 0, b ?? 0));
     const dir = (/** @type {string} */ arrow, /** @type {string} */ key) => [h("span", { "aria-hidden": "true" }, `${arrow} `), L(`d.${key}`)];
     const active = (/** @type {number|null} */ x) => x !== null && x >= 20;
+    // a node without data has no direction line at all (S-063 §4.8: defined for numbers only); "bez przepływu" would claim it idle
+    const gridV = big(n.grid_import, n.grid_export);
+    const battV = big(n.battery_charge, n.battery_discharge);
     /** @type {Any[][]} */
     const defs = [
       ["pv", L("n.pv"), n.pv, active(n.pv) ? dir("→", "produce") : null, n.pv !== null && n.pv >= 20],
       ["home", L("n.home"), n.home, active(n.home) ? dir("←", "consume") : n.home === null ? null : dir("", "idle"), n.home !== null && n.home >= 20],
-      ["grid", L("t.grid"), big(n.grid_import, n.grid_export), active(n.grid_import) ? dir("↓", "import") : active(n.grid_export) ? dir("↑", "export") : dir("", "idle"), active(n.grid_import) || active(n.grid_export)],
-      ["batt", L("t.battery"), big(n.battery_charge, n.battery_discharge), active(n.battery_discharge) ? dir("↑", "discharge") : active(n.battery_charge) ? dir("↓", "charge") : dir("", "idle"), active(n.battery_charge) || active(n.battery_discharge)],
+      ["grid", L("t.grid"), gridV, active(n.grid_import) ? dir("↓", "import") : active(n.grid_export) ? dir("↑", "export") : gridV === null ? null : dir("", "idle"), active(n.grid_import) || active(n.grid_export)],
+      ["batt", L("t.battery"), battV, active(n.battery_discharge) ? dir("↑", "discharge") : active(n.battery_charge) ? dir("↓", "charge") : battV === null ? null : dir("", "idle"), active(n.battery_charge) || active(n.battery_discharge)],
     ];
     const col = { pv: "pv", home: "home", grid: "grid", batt: "batt" };
     return h("div", { class: "tiles" }, ...defs.map(([k, label, v, d, on]) => h("div", { class: `tile${on ? "" : " idle"}`, style: `--c:var(${T(/** @type {Any} */ (col)[k])})` }, h("div", { class: "lb mu" }, label), ...valueNodes(v, false), h("div", null, ...(d ?? [NBSP])), ...(k === "batt" ? socLines() : []))),
