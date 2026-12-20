@@ -45,6 +45,9 @@ jobs:
       - name: Test the dashboard state bands (Node built-in test runner)
         working-directory: tools/dashboards
         run: node --test test-*.mjs
+      - name: Test the flow card (Node built-in test runner)
+        working-directory: custom_components/energy_compass/frontend
+        run: node --test test-*.mjs
 
   hassfest:
     runs-on: ubuntu-24.04
