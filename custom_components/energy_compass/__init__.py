@@ -1,5 +1,6 @@
 """Configurable household energy advice; the optional Deye controller writes the inverter."""
 
+import asyncio
 import logging
 from copy import deepcopy
 from pathlib import Path
@@ -144,7 +145,9 @@ async def async_setup_entry(hass, entry) -> bool:
             await coordinator.atlas.async_start()
         await coordinator.async_start()
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    except Exception:
+    except Exception, asyncio.CancelledError:
+        # CancelledError is a BaseException: a setup cancelled mid-way (HA shutdown during
+        # a reload) must still release the notifier timer, controller, atlas and device.
         if coordinator.notifier is not None:
             await coordinator.notifier.async_stop()
         if coordinator.controller is not None:
