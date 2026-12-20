@@ -59,11 +59,14 @@ class EnergyCompassFlowCard extends HTMLElement {
 
   connectedCallback() {
     this._observer?.observe(this);
+    if (this._hass) this._render(); // mounted again with the current hass (S-067 §2.7)
   }
 
   disconnectedCallback() {
     this._observer?.disconnect();
     this._unmount();
+    this._signature = ""; // the view is gone: the same state objects must draw it again on reconnect
+    this._lastObjects = null;
   }
 
   setConfig(config) {
