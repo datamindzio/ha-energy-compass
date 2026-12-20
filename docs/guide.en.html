@@ -1543,6 +1543,42 @@ reloads.</p>
 <td>Urządzenie EMS: połączenie</td>
 <td><code>on</code> after a good poll, <code>off</code> after a failed one (connectivity, diagnostic); only while the mode is on</td>
 </tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_pv_power</code></td>
+<td>Flow: PV power</td>
+<td>Przepływ: moc PV</td>
+<td>PV power in W for the Lovelace flow card; in Home Assistant control mode the configured PV source (kW converted to W), with the EMS device mode on the device's reading; <code>unknown</code> when the source has no value</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_grid_power</code></td>
+<td>Flow: grid power</td>
+<td>Przepływ: moc sieci</td>
+<td>grid power in W, <code>&gt; 0</code> import, <code>&lt; 0</code> export; no value when a bound source has none</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_battery_power</code></td>
+<td>Flow: battery power</td>
+<td>Przepływ: moc baterii</td>
+<td>battery power in W, <code>&gt; 0</code> discharge, <code>&lt; 0</code> charge</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_load_power</code></td>
+<td>Flow: home power</td>
+<td>Przepływ: moc domu</td>
+<td>home consumption in W</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_battery_soc</code></td>
+<td>Flow: battery charge</td>
+<td>Przepływ: ładunek baterii</td>
+<td>battery SOC in %</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_mode</code></td>
+<td>Flow: operating mode</td>
+<td>Przepływ: tryb pracy</td>
+<td><code>grid_charge</code> / <code>hold</code> / <code>sell</code> / <code>self_use</code> / <code>control_off</code> / <code>failsafe</code> / <code>unknown</code>; attributes <code>balance</code> and <code>failsafe_reason</code>; from the native controller row in Auto mode, with the EMS device mode on from the device's <code>active_row</code> (<code>unknown</code> without it)</td>
+</tr>
 </tbody>
 </table></section>
 <p>Buy and sell price now read <code>buy_per_kwh</code> and <code>sell_per_kwh</code> of the <code>plan.intervals</code> row whose

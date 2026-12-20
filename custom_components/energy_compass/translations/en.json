@@ -1637,6 +1637,41 @@
       },
       "ems_write_limit": {
         "name": "EMS device: daily write limit"
+      },
+      "flow_pv_power": {
+        "name": "Flow: PV power"
+      },
+      "flow_grid_power": {
+        "name": "Flow: grid power"
+      },
+      "flow_battery_power": {
+        "name": "Flow: battery power"
+      },
+      "flow_load_power": {
+        "name": "Flow: home power"
+      },
+      "flow_battery_soc": {
+        "name": "Flow: battery charge"
+      },
+      "flow_mode": {
+        "name": "Flow: operating mode",
+        "state": {
+          "grid_charge": "Charging from the grid",
+          "hold": "Holding the battery",
+          "sell": "Selling to the grid",
+          "self_use": "Self-use",
+          "control_off": "Control off",
+          "failsafe": "Fail-safe",
+          "unknown": "Unknown"
+        },
+        "state_attributes": {
+          "balance": {
+            "name": "Balance charge"
+          },
+          "failsafe_reason": {
+            "name": "Fail-safe reason"
+          }
+        }
       }
     },
     "select": {

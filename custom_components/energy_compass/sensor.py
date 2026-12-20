@@ -23,6 +23,7 @@ from .entity import (
     next_change,
     price_interval,
 )
+from .flow_sensors import flow_sensors
 from .settings import DOMAIN
 from .soc_estimator_config import estimator_active
 from .soc_estimator_ha import RECORDED_ATTRIBUTES
@@ -93,6 +94,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             EmsWritesToday(device),
             EmsWriteLimit(device),
         ]
+    entities += flow_sensors(entry.runtime_data)
     async_add_entities(entities)
 
 

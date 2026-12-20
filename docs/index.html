@@ -281,6 +281,12 @@
             <tr><th scope="row"><a href="#ems_writes_today">EMS device: writes today</a></th><td>Count</td><td>How many inverter writes did the device make today?</td></tr>
             <tr><th scope="row"><a href="#ems_write_limit">EMS device: daily write limit</a></th><td>Count</td><td>How many writes a day does the device allow itself?</td></tr>
             <tr><th scope="row"><a href="#ems_connection">EMS device: connection</a></th><td>On / off</td><td>Does the EMS device answer?</td></tr>
+            <tr><th scope="row"><a href="#flow_pv_power">Flow: PV power</a></th><td>W</td><td>How much does the PV produce now?</td></tr>
+            <tr><th scope="row"><a href="#flow_grid_power">Flow: grid power</a></th><td>W</td><td>Import or export now?</td></tr>
+            <tr><th scope="row"><a href="#flow_battery_power">Flow: battery power</a></th><td>W</td><td>Is the battery charging or discharging?</td></tr>
+            <tr><th scope="row"><a href="#flow_load_power">Flow: home power</a></th><td>W</td><td>How much does the house use now?</td></tr>
+            <tr><th scope="row"><a href="#flow_battery_soc">Flow: battery charge</a></th><td>%</td><td>How full is the battery?</td></tr>
+            <tr><th scope="row"><a href="#flow_mode">Flow: operating mode</a></th><td>Grid charge / hold / sell / self use / control off / failsafe / unknown</td><td>What is the battery doing now?</td></tr>
           </tbody>
         </table>
       </section>
@@ -645,6 +651,42 @@
         <h3>EMS device: connection</h3>
         <p class="entity-meta"><code>ems_connection</code> · <span lang="pl">Urządzenie EMS: połączenie</span> · Binary sensor (connectivity, diagnostic), only while the mode is on</p>
         <p>On after a good poll, off after a failed one. Attributes: <code>host</code>, <code>firmware_version</code>, <code>last_ok</code>, <code>last_error</code> (<code>timeout</code>, <code>cannot_connect</code>, <code>bad_token</code>, <code>bad_response</code>; absent after a good poll) and <code>inverter_state</code>. The token is never shown.</p>
+      </article>
+
+      <article id="flow_pv_power">
+        <h3>Flow: PV power</h3>
+        <p class="entity-meta"><code>flow_pv_power</code> · <span lang="pl">Przepływ: moc PV</span> · Sensor</p>
+        <p>PV power in W: the configured PV source (kW converted to W) or, with the EMS device mode on, the device's reading. Without a value it is unknown, never 0 W.</p>
+      </article>
+
+      <article id="flow_grid_power">
+        <h3>Flow: grid power</h3>
+        <p class="entity-meta"><code>flow_grid_power</code> · <span lang="pl">Przepływ: moc sieci</span> · Sensor</p>
+        <p>Grid power in W: above 0 import, below 0 export. Unknown when a bound source has no value.</p>
+      </article>
+
+      <article id="flow_battery_power">
+        <h3>Flow: battery power</h3>
+        <p class="entity-meta"><code>flow_battery_power</code> · <span lang="pl">Przepływ: moc baterii</span> · Sensor</p>
+        <p>Battery power in W: above 0 discharge, below 0 charge.</p>
+      </article>
+
+      <article id="flow_load_power">
+        <h3>Flow: home power</h3>
+        <p class="entity-meta"><code>flow_load_power</code> · <span lang="pl">Przepływ: moc domu</span> · Sensor</p>
+        <p>Home consumption in W.</p>
+      </article>
+
+      <article id="flow_battery_soc">
+        <h3>Flow: battery charge</h3>
+        <p class="entity-meta"><code>flow_battery_soc</code> · <span lang="pl">Przepływ: ładunek baterii</span> · Sensor</p>
+        <p>Battery state of charge in %.</p>
+      </article>
+
+      <article id="flow_mode">
+        <h3>Flow: operating mode</h3>
+        <p class="entity-meta"><code>flow_mode</code> · <span lang="pl">Przepływ: tryb pracy</span> · Sensor</p>
+        <p>Operating mode for the flow card. Taken from the native controller row in Auto mode, or from the device's <code>active_row</code> with the EMS device mode on (unknown without it). Attributes: <code>balance</code> and <code>failsafe_reason</code>.</p>
       </article>
     </section>
 
