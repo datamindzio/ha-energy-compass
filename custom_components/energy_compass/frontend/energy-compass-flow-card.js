@@ -4,8 +4,9 @@
 // It renders on HA's `set hass` push only: no timer, no polling, nothing fetched from outside HA.
 import { flowRule } from "./flow/flow-rule.js";
 import { mountFlow } from "./flow/flow-view.js";
-import { hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS } from "./energy-compass-flow-adapter.js";
+import { deviceCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS } from "./energy-compass-flow-adapter.js";
 import { LABELS, TEXT } from "./energy-compass-flow-texts.js";
+import { addDevice, editorView, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, rowControls, rowLabels, setEntity, setIcon, setName } from "./energy-compass-flow-devices.js";
 
 const CARD = "energy-compass-flow-card";
 const EDITOR = `${CARD}-editor`;
@@ -59,11 +60,14 @@ class EnergyCompassFlowCard extends HTMLElement {
 
   connectedCallback() {
     this._observer?.observe(this);
+    if (this._hass) this._render(); // mounted again with the current hass (S-067 §2.7)
   }
 
   disconnectedCallback() {
     this._observer?.disconnect();
     this._unmount();
+    this._signature = ""; // the view is gone: the same state objects must draw it again on reconnect
+    this._lastObjects = null;
   }
 
   setConfig(config) {
@@ -79,7 +83,7 @@ class EnergyCompassFlowCard extends HTMLElement {
   }
 
   getCardSize() {
-    return this._compact ? 7 : 9;
+    return (this._compact ? 7 : 9) + deviceCardSize(deviceEntityIds(this._config).length, this._compact);
   }
 
   getGridOptions() {
@@ -133,9 +137,10 @@ class EnergyCompassFlowCard extends HTMLElement {
 
     const states = Object.fromEntries(FLOW_KEYS.map((k) => [k, sel.entities[k] ? hass.states?.[sel.entities[k]] : undefined]));
     // HA states are immutable objects: the same objects, theme and width mean nothing changed for this card
-    const signature = `${this._theme}|${this._compact}|${FLOW_KEYS.map((k) => (states[k] ? `${states[k].last_updated}${states[k].state}` : "-")).join("|")}`;
-    const objects = FLOW_KEYS.map((k) => states[k]);
-    if (signature === this._signature && objects.every((s, i) => s === this._lastObjects?.[i])) return;
+    const deviceStates = deviceEntityIds(this._config).map((id) => hass.states?.[id]);
+    const objects = [...FLOW_KEYS.map((k) => states[k]), ...deviceStates];
+    const signature = `${this._theme}|${this._compact}|${objects.map((s) => (s ? `${s.last_updated}${s.state}` : "-")).join("|")}`;
+    if (signature === this._signature && objects.length === this._lastObjects?.length && objects.every((s, i) => s === this._lastObjects[i])) return;
     this._signature = signature;
     this._lastObjects = objects;
 
@@ -145,12 +150,14 @@ class EnergyCompassFlowCard extends HTMLElement {
     const key = `${this._theme}|${this._compact}`;
     if (this._viewKey !== key) {
       this._unmount();
-      this._view = mountFlow(this._host, { theme: this._theme, compact: this._compact, list: false, status: false, socSource: false, labels: LABELS });
+      this._view = mountFlow(this._host, { theme: this._theme, compact: this._compact, list: false, status: false, socSource: false, labels: LABELS, icon: (name) => el("ha-icon", { icon: name }) });
       this._viewKey = key;
     }
     const now = Date.now() / 1000;
     const { control, mode } = modeOf(states.flow_mode);
-    this._view.update(flowRule(measurement), { t: now, now, interval_s: 15, source: "live", status: "online", soc_pct: measurement.soc_pct, soc_src: null, control, mode });
+    // no devices: the S-067 rule call itself (c5); with devices the same rule plus the device layer (S-068)
+    const flow = deviceEntityIds(this._config).length ? flowWithDevices(measurement, this._config, hass.states) : flowRule(measurement);
+    this._view.update(flow, { t: now, now, interval_s: 15, source: "live", status: "online", soc_pct: measurement.soc_pct, soc_src: null, control, mode });
   }
 }
 
@@ -160,6 +167,10 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
     this._config = {};
     this._hass = null;
     this._form = null;
+    this._section = null;
+    this._rendered = "";
+    this._focus = null;
+    this._pickers = [];
   }
 
   setConfig(config) {
@@ -188,12 +199,156 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
       this._form = document.createElement("ha-form");
       this._form.computeLabel = (schema) => TEXT[`card.ed_${schema.name}`] ?? schema.name;
       this._form.addEventListener("value-changed", (event) => this._changed(event.detail.value));
-      this.append(this._form);
+      this._section = el("div", { class: "devices", style: "display:flex;flex-direction:column;gap:8px;margin-top:16px" });
+      this.append(this._form, this._section);
     }
     const entries = [...discoverEntries(this._hass)].map(([value, e]) => ({ value, label: e.title }));
     this._form.hass = this._hass;
     this._form.schema = this._schema(entries);
     this._form.data = { title: this._config.title ?? "", theme: this._config.theme ?? "auto", entry: this._config.entry ?? "" };
+    this._renderDevices();
+  }
+
+  /** the device section is rebuilt only when the device list differs from what is drawn, so typing a name keeps its focus */
+  _renderDevices() {
+    const signature = JSON.stringify(this._config.devices ?? []);
+    if (this._rendered !== "" && signature === this._rendered) return this._refreshRows();
+    this._rendered = signature;
+    const states = this._hass.states ?? {};
+    this._pickers = [];
+    const picker = (label, value, own, onPick, required) => {
+      const p = document.createElement("ha-entity-picker");
+      p.hass = this._hass;
+      p.label = label;
+      p.value = value;
+      p.required = required;
+      p.hideClearIcon = required;
+      p.allowCustomEntity = false;
+      p.includeEntities = this._eligible(own);
+      this._pickers.push({ el: p, own });
+      p.style.display = "block";
+      p.addEventListener("value-changed", (event) => {
+        event.stopPropagation();
+        const v = event.detail?.value;
+        if (v && v !== value) onPick(v);
+      });
+      return p;
+    };
+    const view = editorView(this._config);
+    const rows = (this._config.devices ?? []).map((d, i) => this._row(d, i, picker, states));
+    const header = el("div", { style: "display:flex;justify-content:space-between;align-items:baseline" },
+      el("span", { style: "font-size:16px;font-weight:500;color:var(--primary-text-color)" }, TEXT["card.ed_devices"]),
+      el("span", { "aria-live": "polite", style: "color:var(--secondary-text-color);font-variant-numeric:tabular-nums" }, view.counter));
+    const help = el("div", { style: "font-size:14px;color:var(--secondary-text-color)" }, TEXT["card.ed_dev_help"]);
+    const tail = [];
+    if (view.showAddPicker) {
+      const add = picker(TEXT["card.ed_dev_add"], "", null, (v) => this._write(addDevice(this._config, v), { target: "add" }), false);
+      add.dataset.focus = "add";
+      tail.push(add);
+      if (add.includeEntities.length === 0) tail.push(el("div", { style: "font-size:14px;color:var(--secondary-text-color)" }, TEXT["card.ed_dev_none"]));
+    } else {
+      const alert = document.createElement("ha-alert");
+      alert.setAttribute("alert-type", "info");
+      alert.textContent = view.limitText;
+      tail.push(alert);
+    }
+    this._section.replaceChildren(header, help, ...rows, ...tail);
+    this._applyFocus();
+  }
+
+  _eligible(own) {
+    const flowIds = [...discoverEntries(this._hass).values()].flatMap((e) => Object.values(e.entities));
+    return eligibleEntities(this._hass.states ?? {}, this._config, { flowEntityIds: flowIds, own });
+  }
+
+  /** the rows stay as they are while the list is unchanged: only what depends on HA (entities on offer, friendly names) and on the typed name follows */
+  _refreshRows() {
+    const states = this._hass.states ?? {};
+    for (const { el: p, own } of this._pickers) {
+      p.hass = this._hass;
+      const next = this._eligible(own);
+      if (next.join("|") !== (p.includeEntities ?? []).join("|")) p.includeEntities = next;
+    }
+    this._section.querySelectorAll("ha-icon-picker").forEach((p) => { p.hass = this._hass; });
+    this._section.querySelectorAll(".dev-row").forEach((row, i) => {
+      const d = (this._config.devices ?? [])[i];
+      if (!d) return;
+      const labels = rowLabels(this._config, i, states);
+      for (const [key, label] of [["up", labels.up], ["down", labels.down], ["rm", labels.remove]]) {
+        const b = row.querySelector(`[data-focus="${key}${i}"]`);
+        if (b) { b.label = label; b.setAttribute("aria-label", label); }
+      }
+      const name = row.querySelector("ha-textfield");
+      if (name) name.placeholder = states[d.entity]?.attributes?.friendly_name ?? d.entity;
+    });
+  }
+
+  _row(d, i, picker, states) {
+    const labels = rowLabels(this._config, i, states);
+    const ctl = rowControls(this._config, i);
+    const button = (key, icon, label, disabled, onClick) => {
+      const b = document.createElement("ha-icon-button");
+      b.label = label;
+      b.disabled = disabled;
+      b.setAttribute("aria-label", label);
+      b.dataset.focus = `${key}`;
+      const ic = document.createElement("ha-icon");
+      ic.setAttribute("icon", icon);
+      b.append(ic);
+      b.addEventListener("click", onClick);
+      return b;
+    };
+    const name = document.createElement("ha-textfield");
+    name.label = TEXT["card.ed_dev_name"];
+    name.value = d.name ?? "";
+    name.placeholder = states[d.entity]?.attributes?.friendly_name ?? d.entity;
+    name.helper = TEXT["card.ed_dev_name_help"];
+    name.helperPersistent = true;
+    name.addEventListener("input", () => this._write(setName(this._config, i, name.value.trim() === "" ? "" : name.value), null, true));
+    const icon = document.createElement("ha-icon-picker");
+    icon.hass = this._hass;
+    icon.label = TEXT["card.ed_dev_icon"];
+    icon.value = d.icon ?? "";
+    icon.addEventListener("value-changed", (event) => {
+      event.stopPropagation();
+      const v = event.detail?.value ?? "";
+      // the row is not rebuilt by an icon write, so `d` is stale: compare with the live config
+      if (v !== (this._config.devices?.[i]?.icon ?? "")) this._write(setIcon(this._config, i, v), null, true);
+    });
+    const entity = picker(TEXT["card.ed_dev_entity"], d.entity, d.entity, (v) => this._write(setEntity(this._config, i, v)), true);
+    entity.dataset.focus = `row${i}`;
+    return el("div", { class: "dev-row", style: "border:1px solid var(--divider-color);border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:8px" },
+      el("div", { style: "display:flex;justify-content:space-between;align-items:center" },
+        el("span", { style: "font-size:14px;font-weight:500;color:var(--primary-text-color)" }, labels.title),
+        el("span", null,
+          button(`up${i}`, "mdi:arrow-up", labels.up, ctl.upDisabled, () => this._write(moveDevice(this._config, i, -1), focusAfterMove(this._config, i, -1))),
+          button(`down${i}`, "mdi:arrow-down", labels.down, ctl.downDisabled, () => this._write(moveDevice(this._config, i, 1), focusAfterMove(this._config, i, 1))),
+          button(`rm${i}`, "mdi:delete-outline", labels.remove, false, () => this._write(removeDevice(this._config, i), focusAfterRemove(this._config, i))))),
+      entity,
+      el("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px" }, name, icon));
+  }
+
+  _applyFocus() {
+    const f = this._focus;
+    this._focus = null;
+    if (!f) return;
+    const key = f.target === "add" ? "add" : f.target === "row" ? `row${f.index}` : f.key;
+    requestAnimationFrame(() => this._section.querySelector(`[data-focus="${key}"]`)?.focus());
+  }
+
+  /** `typing`: the DOM already shows the value, so it is not rebuilt (and does not lose the cursor) */
+  _write(config, focus = null, typing = false) {
+    if (config === this._config) return;
+    this._focus = focus;
+    this._config = config;
+    if (typing) this._rendered = JSON.stringify(config.devices ?? []);
+    this._fire(config);
+    if (typing) this._refreshRows();
+    else this._renderDevices();
+  }
+
+  _fire(config) {
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
   }
 
   _changed(value) {
@@ -202,7 +357,7 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
     if (!config.theme || config.theme === "auto") delete config.theme;
     if (!config.entry) delete config.entry;
     this._config = config;
-    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+    this._fire(config);
   }
 }
 

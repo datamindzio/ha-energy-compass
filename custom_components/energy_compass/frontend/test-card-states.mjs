@@ -140,3 +140,26 @@ test("S067_c2_loading_pick_and_not_found_hide_the_host_and_show_the_status", () 
     assert.equal(c._status.hidden, false, kind(c));
   }
 });
+
+test("S067_c2_reconnect_with_the_same_hass_draws_the_chart_again", () => {
+  const c = card({});
+  const hass = hassOf(["a"], { ...withPowers(gone), "sensor.flow_pv_power_a": live(3000) });
+  c.hass = hass;
+  assert.equal(kind(c), "view");
+  assert.equal(c._host.children.length, 1);
+
+  c.disconnectedCallback();
+  assert.equal(c._host.children.length, 0, "the view is destroyed on disconnect");
+
+  c.connectedCallback();
+  assert.equal(kind(c), "view", "connected again: mounted again with the current hass");
+  assert.equal(c._host.hidden, false);
+  assert.equal(c._host.children.length, 1, "the view is mounted into the host");
+  assert.ok(c._view, "a mounted view");
+
+  c.disconnectedCallback();
+  c.connectedCallback();
+  c.hass = hass; // the next push with the same state objects
+  assert.equal(c._host.children.length, 1);
+  assert.ok(c._view);
+});
