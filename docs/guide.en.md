@@ -909,6 +909,12 @@ reloads.
 | `sensor.<name>_ems_writes_today` | EMS device: writes today | Urządzenie EMS: zapisy dziś | the device's inverter writes today; only while the mode is on |
 | `sensor.<name>_ems_write_limit` | EMS device: daily write limit | Urządzenie EMS: dzienny limit zapisów | the device's daily write limit; only while the mode is on |
 | `binary_sensor.<name>_ems_connection` | EMS device: connection | Urządzenie EMS: połączenie | `on` after a good poll, `off` after a failed one (connectivity, diagnostic); only while the mode is on |
+| `sensor.<name>_flow_pv_power` | Flow: PV power | Przepływ: moc PV | PV power in W for the Lovelace flow card; in Home Assistant control mode the configured PV source (kW converted to W), with the EMS device mode on the device's reading; `unknown` when the source has no value |
+| `sensor.<name>_flow_grid_power` | Flow: grid power | Przepływ: moc sieci | grid power in W, `> 0` import, `< 0` export; no value when a bound source has none |
+| `sensor.<name>_flow_battery_power` | Flow: battery power | Przepływ: moc baterii | battery power in W, `> 0` discharge, `< 0` charge; the battery power source, or without it the charge and discharge power sources (discharge minus charge) |
+| `sensor.<name>_flow_load_power` | Flow: home power | Przepływ: moc domu | home consumption in W; the home power source, or without it the power entity of the recorder load source |
+| `sensor.<name>_flow_battery_soc` | Flow: battery charge | Przepływ: ładunek baterii | battery SOC in %, read with the SOC unit and sign of the SOC settings (kWh and fraction converted to %) |
+| `sensor.<name>_flow_mode` | Flow: operating mode | Przepływ: tryb pracy | `grid_charge` / `hold` / `sell` / `self_use` / `control_off` / `failsafe` / `unknown`; attributes `balance` and `failsafe_reason`; from the native controller row in Auto mode, with the EMS device mode on from the device's `active_row` (`unknown` without it) |
 
 Buy and sell price now read `buy_per_kwh` and `sell_per_kwh` of the `plan.intervals` row whose
 [start, end) contains the current time, whatever the price source (fixed, entity, forecast such as RCE or

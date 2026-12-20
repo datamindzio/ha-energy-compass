@@ -182,6 +182,36 @@ def control_state(control: Mapping[str, Any]) -> str | None:
     return state if state in CONTROL_STATES and state != "stopping" else None
 
 
+ACTIVE_ROW_MODES = MappingProxyType(
+    {
+        "GRID_CHARGE": "grid_charge",
+        "HOLD": "hold",
+        "SELL": "sell",
+        "SELF_USE": "self_use",
+    }
+)
+
+
+def flow_mode(control: Mapping[str, Any]) -> tuple[str, bool, str | None]:
+    """(`flow_mode`, balance, failsafe_reason) of one `control` block (ADR-0052 §3).
+
+    The row the device executes (`active_row`, firmware with S-067) gives the mode; a
+    plan without one is `unknown`, never an error. A fail-safe program executes no
+    plan row, so its row is ignored. A held device writes nothing and says nothing
+    about what the battery does: `unknown`.
+    """
+    state = control_state(control)
+    if state in ("off", "stopping"):
+        return "control_off", False, None
+    if state == "failsafe":
+        reason = control.get("failsafe_reason")
+        return "failsafe", False, reason if isinstance(reason, str) else None
+    row = control.get("active_row") if state == "plan" else None
+    if isinstance(row, Mapping) and row.get("mode") in ACTIVE_ROW_MODES:
+        return ACTIVE_ROW_MODES[row["mode"]], row.get("balance") is True, None
+    return "unknown", False, None
+
+
 def loop_state(control: Mapping[str, Any]) -> str | None:
     value = LOOP_MAP.get(control.get("loop_state"), control.get("loop_state"))
     return value if value in LOOP_STATES else None
@@ -631,6 +661,12 @@ class EmsDevice:
             at,
             at,
         )
+
+    def reading(self, row: str) -> tuple[float | None, str] | None:
+        """(value, unit) of one source row as the device last sent it; None while lost."""
+        if not self.enabled or self.lost:
+            return None
+        return self._readings.get(row)
 
     def drives_sources(self) -> bool:
         """Some bound source entity is answered by the device."""

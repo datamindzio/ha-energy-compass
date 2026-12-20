@@ -1,6 +1,8 @@
 """Configurable household energy advice; the optional Deye controller writes the inverter."""
 
+import logging
 from copy import deepcopy
+from pathlib import Path
 
 from homeassistant.const import Platform
 from homeassistant.helpers import config_validation as cv
@@ -32,6 +34,12 @@ PLATFORMS = [
 # config-entry only (no YAML), same rule as e.g. `config_entry_only_config_schema` users.
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
+_LOGGER = logging.getLogger(__name__)
+
+FRONTEND_URL = "/energy_compass_frontend"
+CARD_SCRIPT = "energy-compass-flow-card.js"
+FRONTEND_KEY = f"{DOMAIN}_frontend"
+
 GUIDE_URL = "https://github.com/datamindzio/ha-energy-compass/blob/main/docs/guide"
 
 
@@ -55,6 +63,37 @@ def _raise_legacy_notice(hass) -> None:
     )
 
 
+async def _async_register_card(hass) -> None:
+    """Serve the flow card and add it to every dashboard (ADR-0052 §1, once per start).
+
+    A failure is logged and never stops the integration: the card is an extra.
+    The `?v=` query follows the manifest version so a browser fetches a new card
+    after an update.
+    """
+    if hass.data.get(FRONTEND_KEY):
+        return
+    hass.data[FRONTEND_KEY] = True
+    try:
+        from homeassistant.components import frontend
+        from homeassistant.components.http import StaticPathConfig
+        from homeassistant.loader import async_get_integration
+
+        http = getattr(hass, "http", None)
+        if http is None:
+            _LOGGER.debug("No http component: the flow card is not registered")
+            return
+        version = (await async_get_integration(hass, DOMAIN)).version
+        directory = Path(__file__).parent / "frontend"
+        await http.async_register_static_paths(
+            [StaticPathConfig(FRONTEND_URL, str(directory), False)]
+        )
+        frontend.add_extra_js_url(hass, f"{FRONTEND_URL}/{CARD_SCRIPT}?v={version}")
+    except Exception:
+        _LOGGER.warning(
+            "Could not register the Energy Compass flow card", exc_info=True
+        )
+
+
 async def async_setup(hass, config) -> bool:
     """Register the domain-wide Atlas backfill service (ADR-0019 §8).
 
@@ -74,6 +113,7 @@ async def async_setup(hass, config) -> bool:
     async_register_controller_services(hass)
     async_register_notification_services(hass)
     process_session(hass)
+    await _async_register_card(hass)
     return True
 
 

@@ -1559,6 +1559,42 @@ witryny), bez restartu jego kolejki wysyłki. <strong>Rekonfiguracja</strong> za
 <td>Urządzenie EMS: połączenie</td>
 <td><code>on</code> po udanym odczycie, <code>off</code> po nieudanym (łączność, diagnostyczny); tylko przy włączonym trybie</td>
 </tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_pv_power</code></td>
+<td>Flow: PV power</td>
+<td>Przepływ: moc PV</td>
+<td>moc PV w W dla karty przepływu; w trybie sterowania z HA skonfigurowane źródło PV (kW przeliczone na W), przy włączonym trybie urządzenia EMS odczyt urządzenia; <code>unknown</code>, gdy źródło nie ma wartości</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_grid_power</code></td>
+<td>Flow: grid power</td>
+<td>Przepływ: moc sieci</td>
+<td>moc sieci w W, <code>&gt; 0</code> pobór, <code>&lt; 0</code> oddawanie; brak wartości, gdy podpięte źródło jej nie ma</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_battery_power</code></td>
+<td>Flow: battery power</td>
+<td>Przepływ: moc baterii</td>
+<td>moc baterii w W, <code>&gt; 0</code> rozładowanie, <code>&lt; 0</code> ładowanie; źródło mocy baterii, a bez niego źródła mocy ładowania i rozładowania (rozładowanie minus ładowanie)</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_load_power</code></td>
+<td>Flow: home power</td>
+<td>Przepływ: moc domu</td>
+<td>zużycie domu w W; źródło mocy domu, a bez niego encja mocy źródła obciążenia z rejestratora</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_battery_soc</code></td>
+<td>Flow: battery charge</td>
+<td>Przepływ: ładunek baterii</td>
+<td>SOC baterii w %, odczytany z jednostką i znakiem z ustawień SOC (kWh i ułamek przeliczone na %)</td>
+</tr>
+<tr>
+<td><code>sensor.&lt;name&gt;_flow_mode</code></td>
+<td>Flow: operating mode</td>
+<td>Przepływ: tryb pracy</td>
+<td><code>grid_charge</code> / <code>hold</code> / <code>sell</code> / <code>self_use</code> / <code>control_off</code> / <code>failsafe</code> / <code>unknown</code>; atrybuty <code>balance</code> i <code>failsafe_reason</code>; z wiersza natywnego sterownika w trybie Auto, przy włączonym trybie urządzenia EMS z <code>active_row</code> urządzenia (bez niego <code>unknown</code>)</td>
+</tr>
 </tbody>
 </table></section>
 <p>Cena zakupu i sprzedaży teraz to <code>buy_per_kwh</code> i <code>sell_per_kwh</code> z wiersza <code>plan.intervals</code>, którego

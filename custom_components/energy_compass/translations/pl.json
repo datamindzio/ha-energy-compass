@@ -1637,6 +1637,41 @@
       },
       "ems_write_limit": {
         "name": "Urządzenie EMS: dzienny limit zapisów"
+      },
+      "flow_pv_power": {
+        "name": "Przepływ: moc PV"
+      },
+      "flow_grid_power": {
+        "name": "Przepływ: moc sieci"
+      },
+      "flow_battery_power": {
+        "name": "Przepływ: moc baterii"
+      },
+      "flow_load_power": {
+        "name": "Przepływ: moc domu"
+      },
+      "flow_battery_soc": {
+        "name": "Przepływ: ładunek baterii"
+      },
+      "flow_mode": {
+        "name": "Przepływ: tryb pracy",
+        "state": {
+          "grid_charge": "Ładowanie z sieci",
+          "hold": "Trzymanie baterii",
+          "sell": "Sprzedaż do sieci",
+          "self_use": "Zużycie własne",
+          "control_off": "Sterowanie wyłączone",
+          "failsafe": "Program awaryjny",
+          "unknown": "Nieznany"
+        },
+        "state_attributes": {
+          "balance": {
+            "name": "Ładowanie balansujące"
+          },
+          "failsafe_reason": {
+            "name": "Powód programu awaryjnego"
+          }
+        }
       }
     },
     "select": {

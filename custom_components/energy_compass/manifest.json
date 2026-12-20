@@ -4,7 +4,7 @@
   "after_dependencies": ["energy", "logbook", "solarman"],
   "codeowners": ["@marino39"],
   "config_flow": true,
-  "dependencies": ["recorder"],
+  "dependencies": ["frontend", "http", "recorder"],
   "documentation": "https://datamindzio.github.io/ha-energy-compass/",
   "integration_type": "service",
   "iot_class": "calculated",
