@@ -618,8 +618,9 @@ async def test_load_preview_distinguishes_bindings_on_same_entity(
 
 
 async def test_existing_forecast_without_optional_value_path_can_preview_and_save(
-    recorder_mock, hass, enable_custom_integrations
+    recorder_mock, hass, enable_custom_integrations, freezer
 ):
+    freezer.move_to("2026-12-20 12:00:59.990")
     now = dt_util.utcnow()
     hass.states.async_set(
         "sensor.legacy_load",
@@ -659,6 +660,12 @@ async def test_existing_forecast_without_optional_value_path_can_preview_and_sav
     assert (
         "value_path" not in merged_configuration(entry)["sources"]["load"]["forecast"]
     )
+    # Saving schedules an entry reload; let it finish and release the notifier's
+    # per-minute timer so teardown never sees a lingering timer or pending reload task.
+    await hass.async_block_till_done()
+    if entry.state is config_entries.ConfigEntryState.LOADED:
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
 
 
 async def test_daily_estimate_preview_identifies_helper_attribute_with_equal_values(
