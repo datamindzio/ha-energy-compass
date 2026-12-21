@@ -279,6 +279,7 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
       if (next.join("|") !== (p.includeEntities ?? []).join("|")) p.includeEntities = next;
     }
     this._section.querySelectorAll("ha-icon-picker").forEach((p) => { p.hass = this._hass; });
+    this._section.querySelectorAll("ha-form").forEach((f) => { f.hass = this._hass; });
     this._section.querySelectorAll(".dev-row").forEach((row, i) => {
       const d = (this._config.devices ?? [])[i];
       if (!d) return;
@@ -329,10 +330,12 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
     // S-076 §3.4: the per-row kind select, an `ha-form` of HA's own select selector; `included` removes the key
     const kind = document.createElement("ha-form");
     kind.hass = this._hass;
-    kind.schema = [{ name: "kind", selector: { select: { mode: "dropdown", options: ["included", "excluded"].map((value) => ({ value, label: TEXT[`card.ed_dev_kind_${value}`] })) } } }];
+    kind.schema = [{ name: "kind", required: true, selector: { select: { mode: "dropdown", options: ["included", "excluded"].map((value) => ({ value, label: TEXT[`card.ed_dev_kind_${value}`] })) } } }];
+    // HA's ha-form calls `computeHelper(schema)` with the schema only (no data), so the help is read from the row's own device,
+    // live: a kind write rebuilds the rows, so the form and its help always describe the saved value
     kind.data = { kind: kindView(d).kind };
     kind.computeLabel = () => TEXT["card.ed_dev_kind"];
-    kind.computeHelper = (_schema, data) => kindView({ kind: data?.kind }).help;
+    kind.computeHelper = () => kindView(this._config.devices?.[i] ?? d).help;
     kind.dataset.focus = `kind${i}`;
     kind.addEventListener("value-changed", (event) => {
       event.stopPropagation();
