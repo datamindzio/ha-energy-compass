@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test } from "./s085-red.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -90,7 +90,8 @@ const marks = (c) => leaves(c).filter((l) => l === "niepełne").length;
 
 const P1 = { pv: 0, grid: 1000, battery: 2000, load: 3000 };
 const P2 = { pv: 5000, grid: -3000, battery: 0, load: 2000 };
-const cfg = (...kinds) => kinds.map((k, i) => ({ entity: DEV(i), ...(k === undefined ? {} : { kind: k }) }));
+// S-085 §9 (qa): an excluded device in these S-076 cases is „w domu” (the default is now „osobno”)
+const cfg = (...kinds) => kinds.map((k, i) => ({ entity: DEV(i), ...(k === undefined ? {} : { kind: k }), ...(k === "excluded" ? { show: "home" } : {}) }));
 const NOTE_BOTH = "Dom i Sieć nie obejmują: Friendly 1 — brak danych.";
 
 // ---- c2 (D3): P1 and P2 in the card ----------------------------------------------------------------------------------------------------------
@@ -146,7 +147,7 @@ const rows = (c) => {
 };
 
 test("S076_D7_the_accessibility_list_says_which_device_is_outside_the_inverter_and_a_device_without_kind_says_nothing_extra", () => {
-  const c = card([{ entity: DEV(0), name: "Pompa ciepła" }, { entity: DEV(1), name: "Ładowarka EV", kind: "excluded" }], hassOf({ ...P1, devices: [1200, 7000] }));
+  const c = card([{ entity: DEV(0), name: "Pompa ciepła" }, { entity: DEV(1), name: "Ładowarka EV", kind: "excluded", show: "home" }], hassOf({ ...P1, devices: [1200, 7000] }));
   const r = rows(c);
   assert.ok(r.some((x) => x.includes("Ładowarka EV, poza falownikiem: 7,0 kW (7000 W)")), "excluded row");
   assert.ok(r.some((x) => x.includes("Pompa ciepła: 1,2 kW (1200 W)")), "device without kind");
@@ -195,7 +196,7 @@ test("S076_c4_D5_the_EV_back_to_7000_clears_the_marks_and_the_note", () => {
 });
 
 test("S076_c4_D5_two_excluded_devices_without_a_number_are_named_in_config_order_joined_with_a_comma", () => {
-  const c = card([{ entity: DEV(0), name: "Ładowarka EV", kind: "excluded" }, { entity: DEV(1), name: "Sauna", kind: "excluded" }, { entity: DEV(2) }], hassOf({ ...P1, devices: [gone(), gone("unknown"), 300] }));
+  const c = card([{ entity: DEV(0), name: "Ładowarka EV", kind: "excluded", show: "home" }, { entity: DEV(1), name: "Sauna", kind: "excluded", show: "home" }, { entity: DEV(2) }], hassOf({ ...P1, devices: [gone(), gone("unknown"), 300] }));
   assert.ok(leaves(c).includes("Dom i Sieć nie obejmują: Ładowarka EV, Sauna — brak danych."), JSON.stringify(leaves(c)));
 });
 

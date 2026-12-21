@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test } from "./s085-red.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -33,7 +33,7 @@ const DEV = (i) => `sensor.device_${i}_power`;
 const measurementOf = (inp) => ({ pv_w: inp.pv_w, grid_w: inp.grid_w, battery_w: inp.battery_w, load_w: inp.load_w, soc_pct: 50 });
 const configOf = (kinds, extra = []) => ({
   type: "custom:energy-compass-flow-card",
-  devices: kinds.map((k, i) => ({ entity: DEV(i), ...(k === undefined ? {} : { kind: k }), ...(extra[i] ?? {}) })),
+  devices: kinds.map((k, i) => ({ entity: DEV(i), ...(k === undefined ? {} : { kind: k }), ...(k === "excluded" ? { show: "home" } : {}), ...(extra[i] ?? {}) })),
 });
 const statesOf = (watts, unit = "W") =>
   Object.fromEntries(
@@ -81,7 +81,7 @@ for (const unit of ["W", "kW"]) {
       const c = byName(name);
       const kinds = c.in.devices.map((d) => d.kind);
       const watts = c.in.devices.map((d) => d.p_w);
-      const out = flowWithDevices(measurementOf(c.in), configOf(kinds), statesOf(watts, unit));
+      const out = flowWithDevices(measurementOf(c.in), configOf(kinds, c.in.devices.map((d) => ("show" in d ? { show: d.show } : {}))), statesOf(watts, unit));
       assert.equal(out.devices.length, c.out.devices.length, `${name}: one output entry per counted device`);
       c.out.devices.forEach((want, i) => {
         assert.equal(round(out.devices[i].w), want.w, `${name} devices[${i}].w`);
@@ -318,7 +318,7 @@ const WORDS = {
   "card.ed_dev_kind_included": "W zużyciu falownika",
   "card.ed_dev_kind_excluded": "Poza falownikiem",
   "card.ed_dev_kind_included_help": "Za licznikiem (CT) falownika — falownik już je liczy w „Dom”. Np. pompa ciepła.",
-  "card.ed_dev_kind_excluded_help": "Przed licznikiem (CT) falownika — falownik go nie widzi; karta doliczy je do Domu i Sieci. Np. ładowarka EV.",
+  "card.ed_dev_kind_excluded_help": "Przed licznikiem (CT) falownika — falownik go nie widzi; karta doliczy je do Sieci. Np. ładowarka EV.",
   "card.kind.included": "w zużyciu falownika",
   "card.kind.excluded": "poza falownikiem",
   "card.partial_mark": "niepełne",

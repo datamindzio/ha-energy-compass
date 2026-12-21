@@ -4,7 +4,7 @@
 // these cases pin the one-argument call and the schema item as HA reads it. Fake DOM: a minimal copy, as in test-devices-kind-editor-dom.mjs.
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test } from "./s085-red.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -86,7 +86,7 @@ function fakeBrowser() {
 }
 
 const INCLUDED_HELP = "Za licznikiem (CT) falownika — falownik już je liczy w „Dom”. Np. pompa ciepła.";
-const EXCLUDED_HELP = "Przed licznikiem (CT) falownika — falownik go nie widzi; karta doliczy je do Domu i Sieci. Np. ładowarka EV.";
+const EXCLUDED_HELP = "Przed licznikiem (CT) falownika — falownik go nie widzi; karta doliczy je do Sieci. Np. ładowarka EV.";
 
 let run = 0;
 async function editor(devices) {
