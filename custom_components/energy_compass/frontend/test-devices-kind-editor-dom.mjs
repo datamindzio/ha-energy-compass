@@ -2,7 +2,7 @@
 // test-devices-editor-dom.mjs (S-068). The fake is copied, not imported, so that file stays untouched.
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test } from "./s085-red.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

@@ -11,7 +11,7 @@
 // The ha-form's own DOM (the dropdown) is HA's; the designer checks it in a real HA (D14).
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test } from "./s085-red.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
