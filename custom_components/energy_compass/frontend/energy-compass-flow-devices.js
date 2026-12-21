@@ -46,13 +46,21 @@ export const addDevice = (config, entity) => (listOf(config).length >= MAX_DEVIC
 export const setEntity = (config, i, entity) => (listOf(config)[i] && entity ? withDevices(config, listOf(config).map((d, j) => (j === i ? { ...d, entity } : d))) : config);
 export const setName = (config, i, name) => patch(config, i, "name", name);
 export const setIcon = (config, i, icon) => patch(config, i, "icon", icon);
-/** `excluded` sets the key; `included` removes it (a pre-S-076 config stays byte-identical, S-076 §3.4) */
-export const setKind = (config, i, kind) => patch(config, i, "kind", kind === "excluded" ? "excluded" : "");
+/** `excluded` sets the key; `included` removes it (a pre-S-076 config stays byte-identical, S-076 §3.4). Either way `show` is dropped in the same write (S-085 §3.2) */
+export const setKind = (config, i, kind) => patch(patch(config, i, "show", ""), i, "kind", kind === "excluded" ? "excluded" : "");
+/** `home` sets the key; anything else removes it: `separate` is the default and is never written (S-085 §3.2) */
+export const setShow = (config, i, show) => patch(config, i, "show", show === "home" ? "home" : "");
 
 /** the select's value and the help of the CURRENT value (S-076 §3.4) */
 export const kindView = (device) => {
   const kind = device?.kind === "excluded" ? "excluded" : "included";
   return { kind, help: TEXT[`card.ed_dev_kind_${kind}_help`] };
+};
+
+/** the show select's value and the help of the CURRENT value (S-085 §3.2); only `show: "home"` on an excluded entry is `home` */
+export const showView = (device) => {
+  const show = device?.kind === "excluded" && device?.show === "home" ? "home" : "separate";
+  return { show, help: TEXT[`card.ed_dev_show_${show}_help`] };
 };
 
 export function moveDevice(config, i, delta) {

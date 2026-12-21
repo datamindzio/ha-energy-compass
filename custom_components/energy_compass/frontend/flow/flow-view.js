@@ -1,4 +1,4 @@
-// flow-shared v2 — source of truth: ems cloud/panel/src/flow/flow-view.js; do not edit a copy
+// flow-shared v3 — source of truth: ems cloud/panel/src/flow/flow-view.js; do not edit a copy
 // SVG renderer of the live flow chart (docs/design/S-063.md §4, ADR-0051): ribbons, "+"/"−" particles, nodes, compact tiles, status line, mode
 // row, flow list, and (S-068, only when `flow.devices` is non-empty) the device layer: Dom → devices / „Pozostałe”. All text comes in through `labels`; time comes from `meta` and the rAF timestamp; the shapes come from `flow-rule.js`.
 import { FRAME_CAP_MS, TWEEN_MS, density, makePath, newStream, opacity, prefill, retarget, settled, speed, step, valueAt } from "./flow-anim.js";
@@ -7,7 +7,6 @@ import { FRAME_CAP_MS, TWEEN_MS, density, makePath, newStream, opacity, prefill,
 const NS = "http://www.w3.org/2000/svg";
 const SVG_TAGS = new Set(["svg", "g", "path", "text", "rect"]);
 const LEFT = ["pv", "battery_discharge", "grid_import"];
-const RIGHT = ["home", "battery_charge", "grid_export"];
 const SRC_COLOR = { pv: "pv", battery_discharge: "batt", grid_import: "grid", home: "home" };
 const NODE_COLOR = { pv: "pv", battery_discharge: "batt", grid_import: "grid", home: "home", battery_charge: "batt", grid_export: "grid" };
 const FAULTS = ["write_ineffective", "clock_skew"];
@@ -86,6 +85,7 @@ export function mountFlow(el, opts) {
   let flow = /** @type {Any} */ (null);
   let meta = /** @type {Any} */ (null);
   let stale = false;
+  let lastSig = "";
   let clock = 0;
   let last = /** @type {number|null} */ (null);
   let raf = 0;
@@ -105,6 +105,31 @@ export function mountFlow(el, opts) {
   const animating = () => !destroyed && !reduced && !hidden && !stale && !isCompact() && ribs.size > 0;
 
   // ---------- geometry ----------
+  /** indices (in `flow.devices`) of the loads that stand beside Dom (rule v3 `place = "separate"`, S-084 §3.1) */
+  const sepIdx = () => /** @type {Any[]} */ (flow?.devices ?? []).flatMap((d, i) => (d.place === "separate" ? [i] : []));
+  /** the home loads of the device layer under Dom: every device that is not separate */
+  const homeIdx = () => /** @type {Any[]} */ (flow?.devices ?? []).flatMap((d, i) => (d.place === "separate" ? [] : [i]));
+  /** hidden probe of §3.2: the name in the node's font at the node's inner width; one read per (name, width), not per frame */
+  const probe = h("div", { class: "prb", "aria-hidden": "true" });
+  root.append(probe);
+  /** @type {Map<string, number>} */
+  const lineCache = new Map();
+  /** number of lines a separate node's name takes at `inner` px; a probe that reports 0 (jsdom, hidden frame) counts as 2 @param {string} name @param {number} inner */
+  function nameLines(name, inner) {
+    const key = `${inner}|${name}`;
+    let n = lineCache.get(key);
+    if (n === undefined) {
+      probe.style.width = `${inner}px`;
+      probe.textContent = name;
+      const ph = probe.offsetHeight;
+      n = ph > 0 ? Math.max(1, Math.round(ph / 16)) : 2;
+      if (ph > 0) lineCache.set(key, n);
+      probe.textContent = "";
+    }
+    return n;
+  }
+  /** width of the right column (device node width `nd` of S-068 §3.2 / `nr` of S-084 §3.1) @param {number} d */
+  const rightW = (d) => clamp(0.38 * d, 112, 200);
   function geo() {
     const side = w >= 720 && !isCompact();
     const d = side ? w - 304 : w;
@@ -114,20 +139,50 @@ export function mountFlow(el, opts) {
     const hs = small ? [68, 119, 68] : [86, 120, 86];
     const gap = small ? 12 : 20;
     const tops = [hh, hh + hs[0] + gap, hh + hs[0] + gap + hs[1] + gap];
-    return { side, d, small, nw, hs, tops, H: tops[2] + hs[2], T: small ? 56 : 72, vf: small ? 16 : d < 720 ? 22 : 24 };
+    const seps = sepIdx();
+    const nr = rightW(d);
+    const rw = seps.length ? nr : nw;
+    /** per node: column, box (S-084 §3.1; with no separate load exactly the three rows of before) */
+    /** @type {Record<string, {col: "l"|"r", top: number, h: number, w: number}>} */
+    const boxes = {
+      pv: { col: "l", top: tops[0], h: hs[0], w: nw },
+      battery_discharge: { col: "l", top: tops[1], h: hs[1], w: nw },
+      grid_import: { col: "l", top: tops[2], h: hs[2], w: nw },
+      home: { col: "r", top: tops[0], h: hs[0], w: rw },
+      battery_charge: { col: "r", top: tops[1], h: hs[1], w: rw },
+      grid_export: { col: "r", top: tops[2], h: hs[2], w: rw },
+    };
+    let H = tops[2] + hs[2];
+    if (seps.length) {
+      const inner = nr - (small ? 18 : 24);
+      const sg = small ? 8 : 10;
+      let y = tops[2];
+      for (const i of seps) {
+        const lines = nameLines(flow.devices[i].name || "", inner);
+        const hgt = small ? clamp(26 + 16 * lines, 58, 90) : clamp(36 + 16 * lines, 68, 100);
+        boxes[`dev:${i}`] = { col: "r", top: y, h: hgt, w: nr };
+        y += hgt + sg;
+      }
+      const doSieci = y - sg + gap;
+      boxes.grid_export.top = doSieci;
+      boxes.grid_import.top = Math.round((boxes[`dev:${seps[0]}`].top + doSieci) / 2);
+      H = doSieci + hs[2];
+    }
+    const rightKeys = ["home", "battery_charge", ...seps.map((i) => `dev:${i}`), "grid_export"];
+    return { side, d, small, nw, rw, seps, boxes, rightKeys, hs, tops, H, T: small ? 56 : 72, Ts: small ? 44 : 52, vf: small ? 16 : d < 720 ? 22 : 24 };
   }
-  /** device layer region (S-068 §3.2) for the diagram geometry `g` and the current number of devices */
+  /** device layer region (S-068 §3.2) for the diagram geometry `g`: the home loads and „Pozostałe” only */
   function devGeo(/** @type {Any} */ g) {
-    const m = (flow?.devices?.length ?? 0) + 1;
+    const m = homeIdx().length + 1;
     const nh = g.small ? 44 : 52;
     const gp = g.small ? 8 : 10;
     const stack = m * nh + (m - 1) * gp;
     const rootH = g.hs[0];
     const hh = g.small ? 21 : 25;
     const body = Math.max(stack, rootH);
-    return { nd: clamp(0.38 * g.d, 112, 200), nh, gp, stack, rootH, hh, H: hh + body, nw: g.nw, sTop: hh + (body - stack) / 2, rTop: hh + (body - rootH) / 2, cy: hh + body / 2, Td: g.small ? 36 : 44 };
+    return { nd: rightW(g.d), nh, gp, stack, rootH, hh, H: hh + body, nw: g.nw, sTop: hh + (body - stack) / 2, rTop: hh + (body - rootH) / 2, cy: hh + body / 2, Td: g.small ? 36 : 44 };
   }
-  /** vertical centre of device node `i` (the last index is „Pozostałe”) */
+  /** vertical centre of device slot `i` (the last slot is „Pozostałe”) */
   const devY = (/** @type {Any} */ dg, /** @type {number} */ i) => dg.sTop + i * (dg.nh + dg.gp) + dg.nh / 2;
   /** vertical centres of the stacked ribbons at each node; stacks use the displayed thickness */
   function layout() {
@@ -137,7 +192,7 @@ export function mountFlow(el, opts) {
     const devs = all.filter((r) => r.dev).sort((a, b) => a.idx - b.idx);
     /** @type {Record<string, number>} */
     const ctr = {};
-    [...LEFT, ...RIGHT].forEach((n, i) => (ctr[n] = g.tops[i % 3] + g.hs[i % 3] / 2));
+    for (const [k, b] of Object.entries(g.boxes)) ctr[k] = b.top + b.h / 2;
     /** @type {Map<Any, {y0: number, y1: number, th: number}>} */
     const out = new Map();
     for (const r of all) out.set(r, { y0: 0, y1: 0, th: Math.max(0, valueAt(r.th, clock)) });
@@ -151,10 +206,10 @@ export function mountFlow(el, opts) {
         y += o.th;
       }
     };
-    for (const n of LEFT) stack(n, "from", RIGHT, "y0");
-    for (const n of RIGHT) stack(n, "to", LEFT, "y1");
+    for (const n of LEFT) stack(n, "from", g.rightKeys, "y0");
+    for (const n of g.rightKeys) stack(n, "to", LEFT, "y1");
     const x0 = g.nw;
-    const x1 = g.d - g.nw;
+    const x1 = g.d - g.rw;
     const dg = devs.length ? devGeo(g) : null;
     if (dg) {
       let y = dg.cy - devs.reduce((s, r) => s + /** @type {Any} */ (out.get(r)).th, 0) / 2;
@@ -203,15 +258,17 @@ export function mountFlow(el, opts) {
       sums[r.from] = (sums[r.from] ?? 0) + r.w;
       sums[r.to] = (sums[r.to] ?? 0) + r.w;
     }
-    const dl = flow.devices ?? [];
-    /** device ribbons Dom → device / „Pozostałe” (S-068 §3.1) */
+    const dl = /** @type {Any[]} */ (flow.devices ?? []);
+    const hl = homeIdx();
+    /** device ribbons Dom → home load / „Pozostałe” (S-068 §3.1); `idx` = slot in the layer */
     const devRibs = [];
-    dl.forEach((/** @type {Any} */ d, /** @type {number} */ i) => d.drawn && devRibs.push({ from: "home", to: `dev:${i}`, w: d.w, dev: true, idx: i }));
-    if (dl.length && flow.rest?.drawn) devRibs.push({ from: "home", to: "rest", w: flow.rest.w, dev: true, idx: dl.length });
+    hl.forEach((i, slot) => dl[i].drawn && devRibs.push({ from: "home", to: `dev:${i}`, w: dl[i].w, dev: true, idx: slot }));
+    if (flow.rest?.drawn) devRibs.push({ from: "home", to: "rest", w: flow.rest.w, dev: true, idx: hl.length });
     const smax = Math.max(0, ...Object.values(sums), devRibs.reduce((s, r) => s + r.w, 0));
     const dmax = Math.max(0, ...devRibs.map((r) => r.w));
-    // one k for the whole view (S-068 §3.2): 1 kW = 20 px until a node stack or a single device ribbon would overflow
-    const k = Math.min(0.02, smax > 0 ? g.T / smax : Infinity, dmax > 0 ? (g.small ? 36 : 44) / dmax : Infinity);
+    const sepMax = Math.max(0, ...g.seps.map((/** @type {number} */ i) => sums[`dev:${i}`] ?? 0));
+    // one k for the whole view (S-068 §3.2, S-084 §3.3): 1 kW = 20 px until a node stack, the stack at a separate node or a single device ribbon would overflow
+    const k = Math.min(0.02, smax > 0 ? g.T / smax : Infinity, sepMax > 0 ? g.Ts / sepMax : Infinity, dmax > 0 ? (g.small ? 36 : 44) / dmax : Infinity);
     const seen = new Set();
     for (const f of [...flow.ribbons, ...devRibs]) {
       const key = `${f.from}>${f.to}`;
@@ -233,7 +290,8 @@ export function mountFlow(el, opts) {
     }
     for (const r of [...ribs.values()]) {
       if (seen.has(r.key)) continue;
-      const orphan = r.dev && (dl.length === 0 || r.idx > dl.length || (r.to !== "rest" && r.idx === dl.length));
+      // a ribbon whose target slot is gone from the layer is removed at once (a fade would run into a node that is not there)
+      const orphan = r.dev && (r.to === "rest" ? !flow.rest : !(dl[Number(r.to.slice(4))] && dl[Number(r.to.slice(4))].place !== "separate"));
       if (snap || orphan) drop(r);
       else {
         r.gone = true;
@@ -332,12 +390,16 @@ export function mountFlow(el, opts) {
     return [h("div", { class: "v" }, fmtW(v)), two ? h("div", { class: "mu" }, Math.round(v) >= 1000 ? fmtExact(v) : NBSP) : null];
   }
   const partialOf = (/** @type {string} */ k) => (k === "home" ? flow.partial?.home : k === "grid_import" || k === "grid_export" ? flow.partial?.grid : false) === true;
-  /** note under the device layer: which excluded loads are missing (S-075 §3.3 item 3) */
+  /** note under the device layer (S-075 §3.3 item 3, split by S-084 §3.5): 0–2 sentences — the excluded loads of Dom without data (when Dom is partial), then every other one (when Sieć is partial) */
   function partialNote() {
     const p = flow.partial;
     if (!p || (!p.home && !p.grid)) return null;
-    const names = /** @type {Any[]} */ (flow.devices ?? []).filter((d) => d.kind === "excluded" && (d.w === null || d.w === undefined)).map((d) => d.name || "");
-    const text = partialText(p.home && p.grid ? "both" : p.home ? "home" : "grid", names);
+    const miss = /** @type {Any[]} */ (flow.devices ?? []).filter((d) => d.kind === "excluded" && (d.w === null || d.w === undefined));
+    const inHome = miss.filter((d) => p.home && d.place !== "separate");
+    const rest = miss.filter((d) => p.grid && !inHome.includes(d));
+    const names = (/** @type {Any[]} */ xs) => xs.map((d) => d.name || "");
+    const text = [inHome.length ? partialText(p.grid ? "both" : "home", names(inHome)) : "", rest.length ? partialText("grid", names(rest)) : ""].filter(Boolean).join(" ");
+    if (!text) return null;
     return h("p", { class: "pn" }, h("span", { class: "g", "aria-hidden": "true" }, "◌"), " ", h("span", null, text));
   }
   /** @param {string} src */
@@ -393,17 +455,24 @@ export function mountFlow(el, opts) {
     // S-075 §7: with kinds the entries read „<name>, <kind>: <value>”, a partial Dom / Sieć node ends with „niepełne”
     const kinded = dl.some((d) => d.kind);
     const kindOf = (/** @type {Any} */ d) => (d.kind ? L(`kind.${d.kind}`) : "");
+    const hl = dl.flatMap((d, i) => (d.place === "separate" ? [] : [i]));
+    // S-084 §7: the separate loads stand between „Do baterii” and „Do sieci”, once, with the word „obok Domu”
+    const order = [...LEFT, "home", "battery_charge", ...dl.flatMap((d, i) => (d.place === "separate" ? [`dev:${i}`] : [])), "grid_export"];
     srl.replaceChildren(
-      ...[...LEFT, ...RIGHT].flatMap((k) => {
+      ...order.flatMap((k) => {
+        if (k.startsWith("dev:")) {
+          const d = dl[Number(k.slice(4))];
+          return [h("dt", null, `${[dname(d), L("kind.separate")].filter(Boolean).join(", ")}: `), h("dd", null, valueOf(d.w))];
+        }
         const mark = partialOf(k) && n[k] !== null;
-        return [h("dt", null, `${L(`n.${k}`)}${mark ? ": " : ""}`), h("dd", null, [valueOf(n[k]), ...bat(k), mark ? L("partial_mark") : null].filter(Boolean).join(", "))];
+        return [h("dt", null, `${L(`n.${k}`)}${mark || kinded ? ": " : ""}`), h("dd", null, [valueOf(n[k]), ...bat(k), mark ? L("partial_mark") : null].filter(Boolean).join(", "))];
       }),
-      ...(dl.length
-        ? [...dl.map((d) => [[dname(d), kindOf(d)].filter(Boolean).join(", "), d.w]), [L("n.rest"), flow.rest?.w ?? null]].flatMap(([nm, v]) => [h("dt", null, kinded ? `${nm}: ` : nm), h("dd", null, valueOf(v))])
+      ...(flow.rest
+        ? [...hl.map((i) => [[dname(dl[i]), kindOf(dl[i])].filter(Boolean).join(", "), dl[i].w]), [L("n.rest"), flow.rest.w ?? null]].flatMap(([nm, v]) => [h("dt", null, kinded ? `${nm}: ` : nm), h("dd", null, valueOf(v))])
         : []),
     );
     /** @param {string} s */
-    const lab = (s) => L(`n.${s}`);
+    const lab = (s) => (s.startsWith("dev:") ? dname(dl[Number(s.slice(4))]) : L(`n.${s}`));
     const rows = flow.ribbons.flatMap((/** @type {Any} */ r) => [
       h("dt", { "aria-label": fill(L("list_row_sr"), { "<od>": lab(r.from), "<do>": lab(r.to) }), style: `--c:var(${T(/** @type {Any} */ (SRC_COLOR)[r.from])})` }, h("span", { class: "sw", "aria-hidden": "true" }), fill(L("list_row"), { "<od>": lab(r.from), "<do>": lab(r.to) })),
       h("dd", null, fmtW(r.w)),
@@ -413,46 +482,71 @@ export function mountFlow(el, opts) {
       h("dt", { "aria-label": fill(L("list_row_sr"), { "<od>": lab("home"), "<do>": text }), style: `--c:var(${T("home")})` }, h("span", { class: "sw", "aria-hidden": "true" }), fill(L("list_row"), { "<od>": lab("home"), "<do>": text })),
       h("dd", null, fmtW(to === "rest" ? flow.rest.w : dl[Number(to)].w)),
     ];
-    const drows = [...dl.flatMap((d, i) => (d.drawn ? devRow(String(i), dname(d)) : [])), ...(dl.length && flow.rest?.drawn ? devRow("rest", L("n.rest")) : [])];
+    const drows = [...dl.flatMap((d, i) => (d.place !== "separate" && d.drawn ? devRow(String(i), dname(d)) : [])), ...(flow.rest?.drawn ? devRow("rest", L("n.rest")) : [])];
     lst.replaceChildren(h("div", { class: "tt" }, L("list_title")), flow.no_flow && !drows.length ? h("div", { class: "mu" }, L("no_flow")) : h("dl", null, ...rows, ...drows));
     if (opts.list === false) lst.className = "lst sr";
   }
-  function nodeBox(/** @type {string} */ k, /** @type {number} */ i, /** @type {Any} */ g) {
-    const left = i < 3;
+  function nodeBox(/** @type {string} */ k, /** @type {Any} */ g) {
+    const b = g.boxes[k];
+    const left = b.col === "l";
     const v = flow.nodes[k];
     const battery = k.startsWith("battery");
-    const rowH = g.hs[i % 3];
-    const style = `${left ? "left" : "right"}:0;top:${g.tops[i % 3]}px;width:${g.nw}px;height:${rowH}px;--c:var(${T(NODE_COLOR[/** @type {"pv"} */ (k)])})`;
+    const style = `${left ? "left" : "right"}:0;top:${b.top}px;width:${b.w}px;height:${b.h}px;--c:var(${T(NODE_COLOR[/** @type {"pv"} */ (k)])})`;
     const wide = !g.small;
-    return h("div", { class: `nd ${left ? "l" : "r"} n-${k === "pv" ? "pv" : "x"}${v === null || v < 20 ? " idle" : ""}${wide ? " wide" : ""}`, style, "data-node": k },
+    return h("div", { class: `nd ${left ? "l" : "r"} n-${k === "pv" ? "pv" : "x"}${v === null || v < 20 ? " idle" : ""}${wide ? " wide" : ""}${!left && g.seps.length ? " rp" : ""}`, style, "data-node": k },
       ...[h("div", { class: "lb" }, L(`n.${k}`)), ...valueNodes(v, true, partialOf(k)), ...(battery ? socLines() : [])].filter(Boolean).flatMap((x) => [x, " "]));
+  }
+  /** node of a separate load (S-084 §3.2): name (wraps), value, and — only when the host passes `icon` — the icon at the right end of the value line */
+  function sepNode(/** @type {number} */ i, /** @type {Any} */ g) {
+    const d = flow.devices[i];
+    const b = g.boxes[`dev:${i}`];
+    const v = d.w;
+    const name = d.name || "";
+    const ic = d.icon && typeof opts.icon === "function" ? opts.icon(d.icon) : null;
+    const val = valueNodes(v, false)[0];
+    const vr = h("div", { class: "vr" }, val, ic instanceof Node ? h("span", { class: "ic", "aria-hidden": "true" }, ic) : null);
+    return h("div", { class: `nd r sn${v === null || v < 20 ? " idle" : ""}${g.small ? "" : " wide"}`, style: `right:0;top:${b.top}px;width:${b.w}px;height:${b.h}px;--c:var(--f-home)`, title: name, "data-node": `dev:${i}`, "data-sep-node": String(i) }, ...withGaps([h("div", { class: "lb nm", title: name }, name), vr]));
   }
   const withGaps = (/** @type {Any[]} */ xs) => xs.filter(Boolean).flatMap((x) => [x, " "]);
   /** device node / „Pozostałe” node of the device layer (S-068 §3.2) */
-  function devNode(/** @type {Any} */ d, /** @type {number} */ i, /** @type {Any} */ dg, /** @type {Any} */ g, /** @type {boolean} */ isRest) {
+  function devNode(/** @type {Any} */ d, /** @type {number} */ i, /** @type {Any} */ dg, /** @type {Any} */ g, /** @type {boolean} */ isRest, /** @type {number} */ slot) {
     const v = d.w;
     const name = isRest ? L("n.rest") : d.name || "";
     const ic = !isRest && d.icon && typeof opts.icon === "function" ? opts.icon(d.icon) : null;
     const lb = h("div", { class: "lb" }, ic instanceof Node ? h("span", { class: "ic", "aria-hidden": "true" }, ic) : null, h("span", { class: "nm", title: name }, name));
-    return h("div", { class: `nd r dn${v === null || v < 20 ? " idle" : ""}${g.small ? "" : " wide"}${isRest ? " rest" : ""}`, style: `right:0;top:${devY(dg, i) - dg.nh / 2}px;width:${dg.nd}px;height:${dg.nh}px;--c:var(--f-home)`, title: name, "data-device": isRest ? "rest" : String(i) }, ...withGaps([lb, ...valueNodes(v, false)]));
+    return h("div", { class: `nd r dn${v === null || v < 20 ? " idle" : ""}${g.small ? "" : " wide"}${isRest ? " rest" : ""}`, style: `right:0;top:${devY(dg, slot) - dg.nh / 2}px;width:${dg.nd}px;height:${dg.nh}px;--c:var(--f-home)`, title: name, "data-device": isRest ? "rest" : String(i) }, ...withGaps([lb, ...valueNodes(v, false)]));
   }
+  /** heading of the device layer / the compact home list: „Pobory” as before, „Pobory w domu” once a load stands beside Dom (S-084 §3.3) */
+  const devTitle = () => (sepIdx().length ? L("dev_title_home") : L("dev_title"));
   function devRegion(/** @type {Any} */ g) {
     const dg = devGeo(g);
-    const dl = /** @type {Any[]} */ (flow.devices);
+    const dl = /** @type {Any[]} */ (flow.devices ?? []);
+    const hl = homeIdx();
     const v = flow.nodes.home;
     const rootNode = h("div", { class: `nd l n-x${v === null || v < 20 ? " idle" : ""}${g.small ? "" : " wide"}`, style: `left:0;top:${dg.rTop}px;width:${dg.nw}px;height:${dg.rootH}px;--c:var(--f-home)`, "data-device-root": true }, ...withGaps([h("div", { class: "lb" }, L("n.home")), ...valueNodes(v, true, partialOf("home"))]));
     dsvg.setAttribute("width", String(g.d));
     dsvg.setAttribute("height", String(dg.H));
     dsvg.setAttribute("viewBox", `0 0 ${g.d} ${dg.H}`);
     dev.className = `dev${g.small ? "" : " wide"}`;
-    dev.replaceChildren(h("div", { class: "dv", style: `width:${g.d}px;height:${dg.H}px;max-width:100%` }, dsvg, h("div", { class: "hd", style: "left:0" }, L("dev_title")), rootNode, ...dl.map((d, i) => devNode(d, i, dg, g, false)), devNode(flow.rest, dl.length, dg, g, true)));
+    dev.replaceChildren(h("div", { class: "dv", style: `width:${g.d}px;height:${dg.H}px;max-width:100%` }, dsvg, h("div", { class: "hd", style: "left:0" }, devTitle()), rootNode, ...hl.map((i, slot) => devNode(dl[i], i, dg, g, false, slot)), devNode(flow.rest, hl.length, dg, g, true, hl.length)));
   }
-  /** compact variant: one row per device, then „Pozostałe” (S-068 §3.4) */
+  /** compact variant: one row per home load, then „Pozostałe” (S-068 §3.4) */
   function devList() {
     const row = (/** @type {string} */ name, /** @type {number|null} */ v, /** @type {boolean} */ isRest) =>
       h("div", { class: `rw${isRest ? " rest" : ""}${v === null || v < 20 ? " idle" : ""}`, style: "--c:var(--f-home)" }, h("span", { class: "bar", "aria-hidden": "true" }), h("span", { class: "nm", title: name }, name), " ", h("span", { class: `vl${v === null ? " nodata" : ""}` }, v === null ? L("no_data") : fmtW(v)));
-    const dl = /** @type {Any[]} */ (flow.devices);
-    return h("div", { class: "dcl" }, h("div", { class: "tt" }, L("dev_title")), ...dl.map((d) => row(d.name || "", d.w, false)), row(L("n.rest"), flow.rest?.w ?? null, true));
+    const dl = /** @type {Any[]} */ (flow.devices ?? []);
+    return h("div", { class: "dcl" }, h("div", { class: "tt" }, devTitle()), ...homeIdx().map((i) => row(dl[i].name || "", dl[i].w, false)), row(L("n.rest"), flow.rest?.w ?? null, true));
+  }
+  /** compact variant: one row per separate load, in list order, the name wraps and is never cut (S-084 §3.4) */
+  function sepList() {
+    const dl = /** @type {Any[]} */ (flow.devices ?? []);
+    const row = (/** @type {number} */ i) => {
+      const d = dl[i];
+      const v = d.w;
+      const name = d.name || "";
+      return h("div", { class: `rw sp${v === null || v < 20 ? " idle" : ""}`, style: "--c:var(--f-home)", "data-sep-node": String(i), title: name }, h("span", { class: "bar", "aria-hidden": "true" }), h("span", { class: "nm", title: name }, name), " ", h("span", { class: `vl${v === null ? " nodata" : ""}` }, v === null ? L("no_data") : fmtW(v)));
+    };
+    return h("div", { class: "dcl scl" }, h("div", { class: "tt" }, L("sep_title")), ...sepIdx().map(row));
   }
   function tiles() {
     const n = flow.nodes;
@@ -479,7 +573,8 @@ export function mountFlow(el, opts) {
     if (!flow || !meta) return;
     const compact = isCompact();
     const g = geo();
-    const hasDev = (flow.devices?.length ?? 0) > 0;
+    const hasDev = !!flow.rest;
+    const hasSep = sepIdx().length > 0;
     root.className = `ecf${stale ? " stale" : ""}${compact ? " compact" : ""}${g.side ? " side" : ""}`;
     if (opts.status !== false) statusLine();
     modeRow();
@@ -493,7 +588,7 @@ export function mountFlow(el, opts) {
         r.stream = null;
       }
       dia.removeAttribute("style");
-      dia.replaceChildren(...[tiles(), flow.no_flow ? h("div", { class: "mu" }, L("no_flow")) : null, hasDev ? devList() : null].filter(Boolean));
+      dia.replaceChildren(...[tiles(), flow.no_flow ? h("div", { class: "mu" }, L("no_flow")) : null, hasSep ? sepList() : null, hasDev ? devList() : null].filter(Boolean));
       fig.replaceChildren(dia, ...[partialNote()].filter(Boolean), srl, lst);
       return;
     }
@@ -517,8 +612,8 @@ export function mountFlow(el, opts) {
     svg.setAttribute("viewBox", `0 0 ${g.d} ${g.H}`);
     dia.style.cssText = `width:${g.d}px;height:${g.H}px;max-width:100%`;
     const headers = [h("div", { class: "hd", style: "left:0" }, L("sources")), h("div", { class: "hd", style: "right:0;text-align:right" }, L("sinks"))];
-    const nf = flow.no_flow ? [h("div", { class: "nf", style: `left:${g.nw}px;right:${g.nw}px;top:${g.H / 2 - 9}px` }, L("no_flow"))] : [];
-    dia.replaceChildren(svg, ...headers, ...[...LEFT, ...RIGHT].map((k, i) => nodeBox(k, i, g)), ...nf);
+    const nf = flow.no_flow ? [h("div", { class: "nf", style: `left:${g.nw}px;right:${g.rw}px;top:${g.H / 2 - 9}px` }, L("no_flow"))] : [];
+    dia.replaceChildren(svg, ...headers, ...[...LEFT, "home", "battery_charge"].map((k) => nodeBox(k, g)), ...g.seps.map((/** @type {number} */ i) => sepNode(i, g)), nodeBox("grid_export", g), ...nf);
     if (hasDev) devRegion(g);
     fig.replaceChildren(dia, ...(hasDev ? [dev] : []), ...[partialNote()].filter(Boolean), srl, lst);
   }
@@ -528,11 +623,16 @@ export function mountFlow(el, opts) {
   function update(f, m) {
     if (destroyed) return;
     const first = flow === null;
+    // S-084 §3.3 „Setting changed”: the set of separate loads (or the number of loads) differs → the new layout at once, no tween towards a node that has moved
+    const sig = (f.devices ?? []).map((/** @type {Any} */ d) => (d.place === "separate" ? "s" : "h")).join("");
+    const changed = !first && sig !== lastSig;
+    lastSig = sig;
     flow = f;
     meta = m;
     const age = (m.now ?? 0) - (m.t ?? 0);
     stale = m.stale === true || (opts.status !== false && (m.status === "offline" || age > 2 * (m.interval_s || 15) || age > 180));
-    sync(first || reduced || stale || isCompact());
+    if (changed) for (const r of ribs.values()) clearParticles(r);
+    sync(first || reduced || stale || isCompact() || changed);
     render();
     if (!isCompact()) {
       layout();

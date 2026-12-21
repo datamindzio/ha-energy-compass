@@ -89,15 +89,21 @@ const text = (v) => (typeof v === "string" && v !== "" ? v : null);
 /** the name a device row shows: the config name, else HA's friendly name (follows a rename), else the entity id */
 export const deviceName = (device, state) => text(device?.name) ?? text(state?.attributes?.friendly_name) ?? device?.entity ?? "";
 
-/** config.devices -> [{p_w, name, icon, kind?}] in config order (`kind` only when the entry has one: S-076 §3.2); `states` = `hass.states` */
+/** config.devices -> [{p_w, name, icon, kind?, show?}] in config order (`kind` only when the entry has one: S-076 §3.2; `show: "home"` only on an excluded entry with exactly that value: S-085 §3.4) */
 export function devicesOf(config, states) {
-  return configDevices(config).map((d) => ({ p_w: numberOf(states?.[d.entity]), name: deviceName(d, states?.[d.entity]), icon: text(d.icon), ...(KINDS.includes(d.kind) ? { kind: d.kind } : {}) }));
+  return configDevices(config).map((d) => ({
+    p_w: numberOf(states?.[d.entity]),
+    name: deviceName(d, states?.[d.entity]),
+    icon: text(d.icon),
+    ...(KINDS.includes(d.kind) ? { kind: d.kind } : {}),
+    ...(d.kind === "excluded" && d.show === "home" ? { show: "home" } : {}),
+  }));
 }
 
-/** the shared rule's output with the device layer; each `devices[i]` also carries `name`, `icon` and `kind` when set (the rule stays pure numbers); `partial` comes from the rule */
+/** the shared rule's output with the device layer; each `devices[i]` also carries `name`, `icon` and `kind` when set (the rule stays pure numbers; `place` comes from the rule); `partial` comes from the rule */
 export function flowWithDevices(measurement, config, states) {
   const devices = devicesOf(config, states);
-  const out = flowRule({ ...measurement, devices: devices.map(({ p_w, kind }) => ({ p_w, ...(kind ? { kind } : {}) })) });
+  const out = flowRule({ ...measurement, devices: devices.map(({ p_w, kind, show }) => ({ p_w, ...(kind ? { kind } : {}), ...(show ? { show } : {}) })) });
   return { ...out, devices: out.devices.map((d, i) => ({ ...d, name: devices[i].name, icon: devices[i].icon, ...(devices[i].kind ? { kind: devices[i].kind } : {}) })) };
 }
 
@@ -106,11 +112,24 @@ export const deviceEntityIds = (config) => configDevices(config).map((d) => d.en
 /** true when a device entity's state object differs (identity) between two `hass.states` maps */
 export const deviceStatesChanged = (prev, next, config) => deviceEntityIds(config).some((id) => prev?.[id] !== next?.[id]);
 
-/** the rows `getCardSize()` adds for `count` devices (+ „Pozostałe”) */
+/** the rows `getCardSize()` adds for `count` devices shown in Dom (+ „Pozostałe”) */
 export function deviceCardSize(count, compact) {
   if (!count) return 0;
   const m = count + 1;
   return compact ? Math.ceil((8 + 17 + m * 24) / 50) : Math.ceil((12 + 1 + 12 + 21 + Math.max(m * 44 + (m - 1) * 8, 68)) / 50);
+}
+
+/** the rows `getCardSize()` adds for `n` separate devices beside Dom (S-085 §3.4); 0 adds nothing */
+export function separateCardSize(n, compact) {
+  if (!n) return 0;
+  return compact ? Math.ceil((25 + 28 * n) / 50) : Math.ceil((58 * n + 8 * (n - 1) + 12) / 50);
+}
+
+/** `{h, n}` of the config alone: devices shown in Dom, and excluded devices without `show: "home"` (separate) */
+export function deviceSplit(config) {
+  const list = configDevices(config);
+  const n = list.filter((d) => d?.kind === "excluded" && d.show !== "home").length;
+  return { h: list.length - n, n };
 }
 
 /**
