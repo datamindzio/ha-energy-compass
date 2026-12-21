@@ -187,7 +187,38 @@ test("T933_focus_after_removing_a_device_lands_on_the_button_inside_the_picker_t
   await frames.tick(20);
   const focused = ed._section.querySelectorAll("ha-entity-picker").filter((p) => p.button?.focused === 1);
   assert.equal(focused.length, 1, "exactly one control took the focus");
-  assert.match(focused[0].dataset.focus, /^(row\d|add)$/);
+  assert.equal(focused[0].dataset.focus, "row0", "the row that took the removed one's place (S-068 section 3.7)");
+});
+
+test("T936_removing_the_last_device_focuses_the_add_picker", async () => {
+  const { ed, frames } = await editor([{ entity: "sensor.a" }, { entity: "sensor.b" }]);
+  rows(ed)[1].querySelectorAll("ha-icon-button").find((b) => b.dataset.focus === "rm1").dispatchEvent({ type: "click" });
+  await frames.tick(20);
+  const focused = ed._section.querySelectorAll("ha-entity-picker").filter((p) => p.button?.focused === 1);
+  assert.deepEqual(focused.map((p) => p.dataset.focus), ["add"]);
+});
+
+test("T936_focus_after_changing_a_rows_entity_lands_on_the_same_rows_entity_picker", async () => {
+  const { ed, frames } = await editor([{ entity: "sensor.a" }, { entity: "sensor.b" }]);
+  const picker = rows(ed)[1].querySelectorAll("ha-entity-picker").find((p) => p.dataset.focus === "row1");
+  emit(picker, "sensor.c");
+  await frames.tick(20);
+  assert.equal(ed._config.devices[1].entity, "sensor.c", "the entity changed");
+  const focused = ed._section.querySelectorAll("ha-entity-picker").filter((p) => p.button?.focused === 1);
+  assert.deepEqual(focused.map((p) => p.dataset.focus), ["row1"], "exactly the same row's picker, on the button inside it");
+});
+
+test("T936_focus_after_adding_the_sixth_device_lands_on_the_new_rows_entity_picker", async () => {
+  const five = ["a", "b", "c", "d", "e"].map((x) => ({ entity: `sensor.${x}` }));
+  const { ed, frames } = await editor(five);
+  const add = ed._section.querySelectorAll("ha-entity-picker").find((p) => p.dataset.focus === "add");
+  assert.ok(add, "the add picker is drawn with five devices");
+  emit(add, "sensor.f");
+  await frames.tick(20);
+  assert.equal(rows(ed).length, 6);
+  assert.equal(ed._section.querySelectorAll("ha-entity-picker").find((p) => p.dataset.focus === "add"), undefined, "no add picker at the limit");
+  const focused = ed._section.querySelectorAll("ha-entity-picker").filter((p) => p.button?.focused === 1);
+  assert.deepEqual(focused.map((p) => p.dataset.focus), ["row5"]);
 });
 
 test("T933_the_up_and_down_buttons_keep_taking_focus_directly", async () => {
