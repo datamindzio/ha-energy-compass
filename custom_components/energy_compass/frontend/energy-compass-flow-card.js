@@ -8,7 +8,7 @@
 // (ADR-0052 §1, FM-F9-19). The version is this script's own `?v=`; without it (tests, a dev checkout) the siblings load by plain relative URL.
 const VERSION = new URL(import.meta.url).searchParams.get("v");
 const BASE = VERSION ? new URL(`./${encodeURIComponent(VERSION)}/`, import.meta.url).pathname : "";
-const [{ flowRule }, { mountFlow }, { deviceCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS }, { LABELS, TEXT }, { addDevice, editorView, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, rowControls, rowLabels, setEntity, setIcon, setName }] = await Promise.all(
+const [{ flowRule }, { mountFlow }, { deviceCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS }, { LABELS, TEXT }, { addDevice, editorView, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, kindView, rowControls, rowLabels, setEntity, setIcon, setKind, setName }] = await Promise.all(
   VERSION
     ? [
         import(`${BASE}flow/flow-rule.js`),
@@ -279,6 +279,7 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
       if (next.join("|") !== (p.includeEntities ?? []).join("|")) p.includeEntities = next;
     }
     this._section.querySelectorAll("ha-icon-picker").forEach((p) => { p.hass = this._hass; });
+    this._section.querySelectorAll("ha-form").forEach((f) => { f.hass = this._hass; });
     this._section.querySelectorAll(".dev-row").forEach((row, i) => {
       const d = (this._config.devices ?? [])[i];
       if (!d) return;
@@ -326,6 +327,21 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
     });
     const entity = picker(TEXT["card.ed_dev_entity"], d.entity, d.entity, (v) => this._write(setEntity(this._config, i, v)), true);
     entity.dataset.focus = `row${i}`;
+    // S-076 §3.4: the per-row kind select, an `ha-form` of HA's own select selector; `included` removes the key
+    const kind = document.createElement("ha-form");
+    kind.hass = this._hass;
+    kind.schema = [{ name: "kind", required: true, selector: { select: { mode: "dropdown", options: ["included", "excluded"].map((value) => ({ value, label: TEXT[`card.ed_dev_kind_${value}`] })) } } }];
+    // HA's ha-form calls `computeHelper(schema)` with the schema only (no data), so the help is read from the row's own device,
+    // live: a kind write rebuilds the rows, so the form and its help always describe the saved value
+    kind.data = { kind: kindView(d).kind };
+    kind.computeLabel = () => TEXT["card.ed_dev_kind"];
+    kind.computeHelper = () => kindView(this._config.devices?.[i] ?? d).help;
+    kind.dataset.focus = `kind${i}`;
+    kind.addEventListener("value-changed", (event) => {
+      event.stopPropagation();
+      const v = event.detail?.value?.kind;
+      if (v === "included" || v === "excluded") this._write(setKind(this._config, i, v), { target: "button", key: `kind${i}` });
+    });
     return el("div", { class: "dev-row", style: "border:1px solid var(--divider-color);border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:8px" },
       el("div", { style: "display:flex;justify-content:space-between;align-items:center" },
         el("span", { style: "font-size:14px;font-weight:500;color:var(--primary-text-color)" }, labels.title),
@@ -334,6 +350,7 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
           button(`down${i}`, "mdi:arrow-down", labels.down, ctl.downDisabled, () => this._write(moveDevice(this._config, i, 1), focusAfterMove(this._config, i, 1))),
           button(`rm${i}`, "mdi:delete-outline", labels.remove, false, () => this._write(removeDevice(this._config, i), focusAfterRemove(this._config, i))))),
       entity,
+      kind,
       el("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px" }, name, icon));
   }
 

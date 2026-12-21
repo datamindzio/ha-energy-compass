@@ -1,6 +1,6 @@
 {
   "description": "Live power-flow rule of PRD §3.8 (F9), ADR-0051. Normative for cloud/panel/src/flow/flow-rule.js (panel live view S-063, widget S-066) and its byte-identical copy custom_components/energy_compass/frontend/flow/flow-rule.js in ha-energy-compass (card S-067/S-068, which also keeps a byte-identical copy of THIS file). Inputs are the signed powers of the wire/entities [W]; null = no data. Outputs: node magnitudes [W] (null = no data, shown „brak danych”), ribbons that are DRAWN (w >= dead_zone_w) in rule order, no_flow = no ribbon drawn. Values within `tolerance` (absolute W).",
-  "shared_version": 1,
+  "shared_version": 2,
   "dead_zone_w": 20,
   "max_devices": 6,
   "tolerance": 1e-06,
@@ -10,7 +10,8 @@
     "steps in this order, each takes w = min(remaining source, remaining sink) and subtracts w from both: 1 pv->home, 2 battery_discharge->home, 3 grid_import->home, 4 pv->battery_charge, 5 grid_import->battery_charge, 6 pv->grid_export, 7 battery_discharge->grid_export",
     "the rest (inverter losses, measurement mismatch) is not drawn; nodes show the measured values",
     "a ribbon is drawn iff w >= dead_zone_w (computed amounts are subtracted first, the dead zone only hides); no ribbon drawn -> no_flow = true („brak przepływu”)",
-    "device layer (S-068, HA card only): devices = the user's appliances in card order, at most max_devices (more are ignored); device node = max(0, p_w), null = no data (excluded from the sum, no ribbon); ribbon home->device = device value as measured; rest = max(0, home - sum of the non-null device values); ribbon home->rest drawn iff rest >= dead_zone_w; device ribbon drawn iff value >= dead_zone_w; with 0 devices: no device layer and no rest node (devices = [] and rest = null in out); home null (no data) with devices: device values still shown (as above), every device ribbon not drawn (no ribbon leaves a no-data node) and rest = {w: null, drawn: false} („brak danych”)"
+    "device layer (S-068, HA card only): devices = the user's appliances in card order, at most max_devices (more are ignored); device node = max(0, p_w), null = no data (excluded from the sum, no ribbon); ribbon home->device = device value as measured; rest = max(0, home - sum of the non-null device values); ribbon home->rest drawn iff rest >= dead_zone_w; device ribbon drawn iff value >= dead_zone_w; with 0 devices: no device layer and no rest node (devices = [] and rest = null in out); home null (no data) with devices: device values still shown (as above), every device ribbon not drawn (no ribbon leaves a no-data node) and rest = {w: null, drawn: false} („brak danych”)",
+    "flow-shared v2 (S-075, ADR-0060 §6): devices[i] = {p_w, kind?: \"included\"|\"excluded\"}, absent kind = included; valid = p_w not null. nodes.home = load_w + sum of valid excluded (null when load_w null). Grid nodes come from grid_w + sum of valid excluded (null when grid_w null): grid_import = max(0, that), grid_export = max(0, -that). rest.w = max(0, load_w - sum of valid included) (null when load_w null). Ribbon steps unchanged, on the new node values. partial = {home, grid}: home true iff an excluded device has p_w null and nodes.home is not null; grid true iff the same and the grid nodes are not null; false everywhere without an excluded device without data; always present in the output (false/false with no devices)"
   ],
   "cases": [
     {
@@ -207,6 +208,214 @@
         "no_flow": false,
         "devices": [ { "w": 1800, "drawn": false }, { "w": 700, "drawn": false } ],
         "rest": { "w": null, "drawn": false }
+      }
+    },
+    {
+      "name": "S075_P1_discharge_and_net_grid",
+      "prd": "S-075 c1; PRD §3.10 example P1",
+      "in": {"pv_w": 0, "grid_w": 1000, "battery_w": 2000, "load_w": 3000, "devices": [{"p_w": 1200, "kind": "included"}, {"p_w": 7000, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 0, "battery_discharge": 2000, "grid_import": 8000, "home": 10000, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [ {"from": "battery_discharge", "to": "home", "w": 2000}, {"from": "grid_import", "to": "home", "w": 8000} ],
+        "no_flow": false,
+        "devices": [{"w": 1200, "drawn": true}, {"w": 7000, "drawn": true}],
+        "rest": {"w": 1800, "drawn": true},
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_P2_export_absorbed_by_excluded_load",
+      "prd": "S-075 c2; PRD §3.10 example P2",
+      "in": {"pv_w": 5000, "grid_w": -3000, "battery_w": 0, "load_w": 2000, "devices": [{"p_w": 7000, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 5000, "battery_discharge": 0, "grid_import": 4000, "home": 9000, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [ {"from": "pv", "to": "home", "w": 5000}, {"from": "grid_import", "to": "home", "w": 4000} ],
+        "no_flow": false,
+        "devices": [{"w": 7000, "drawn": true}],
+        "rest": {"w": 2000, "drawn": true},
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_excluded_smaller_than_export_net_stays_export",
+      "prd": "S-075 c2 (net of export and excluded, ADR-0060 §6)",
+      "in": {"pv_w": 5000, "grid_w": -3000, "battery_w": 0, "load_w": 2000, "devices": [{"p_w": 1000, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 5000, "battery_discharge": 0, "grid_import": 0, "home": 3000, "battery_charge": 0, "grid_export": 2000},
+        "ribbons": [ {"from": "pv", "to": "home", "w": 3000}, {"from": "pv", "to": "grid_export", "w": 2000} ],
+        "no_flow": false,
+        "devices": [{"w": 1000, "drawn": true}],
+        "rest": {"w": 2000, "drawn": true},
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_included_above_home_rest_zero",
+      "prd": "S-075 c3",
+      "in": {"pv_w": 0, "grid_w": 1000, "battery_w": 0, "load_w": 1000, "devices": [{"p_w": 1200, "kind": "included"}]},
+      "out": {
+        "nodes": {"pv": 0, "battery_discharge": 0, "grid_import": 1000, "home": 1000, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [ {"from": "grid_import", "to": "home", "w": 1000} ],
+        "no_flow": false,
+        "devices": [{"w": 1200, "drawn": true}],
+        "rest": {"w": 0, "drawn": false},
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_included_without_data_not_in_sum_not_partial",
+      "prd": "S-075 c4 first half",
+      "in": {"pv_w": 0, "grid_w": 3000, "battery_w": 0, "load_w": 3000, "devices": [{"p_w": null, "kind": "included"}, {"p_w": 500, "kind": "included"}]},
+      "out": {
+        "nodes": {"pv": 0, "battery_discharge": 0, "grid_import": 3000, "home": 3000, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [ {"from": "grid_import", "to": "home", "w": 3000} ],
+        "no_flow": false,
+        "devices": [{"w": null, "drawn": false}, {"w": 500, "drawn": true}],
+        "rest": {"w": 2500, "drawn": true},
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_excluded_without_data_is_partial",
+      "prd": "S-075 c4 second half: P1 with the EV sensor gone",
+      "in": {"pv_w": 0, "grid_w": 1000, "battery_w": 2000, "load_w": 3000, "devices": [{"p_w": 1200, "kind": "included"}, {"p_w": null, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 0, "battery_discharge": 2000, "grid_import": 1000, "home": 3000, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [ {"from": "battery_discharge", "to": "home", "w": 2000}, {"from": "grid_import", "to": "home", "w": 1000} ],
+        "no_flow": false,
+        "devices": [{"w": 1200, "drawn": true}, {"w": null, "drawn": false}],
+        "rest": {"w": 1800, "drawn": true},
+        "partial": {"home": true, "grid": true}
+      }
+    },
+    {
+      "name": "S075_excluded_without_data_grid_has_no_value",
+      "prd": "S-075 c4: partial only where the node has a value (grid_w null)",
+      "in": {"pv_w": 0, "grid_w": null, "battery_w": 0, "load_w": 3000, "devices": [{"p_w": null, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 0, "battery_discharge": 0, "grid_import": null, "home": 3000, "battery_charge": 0, "grid_export": null},
+        "ribbons": [],
+        "no_flow": true,
+        "devices": [{"w": null, "drawn": false}],
+        "rest": {"w": 3000, "drawn": true},
+        "partial": {"home": true, "grid": false}
+      }
+    },
+    {
+      "name": "S075_excluded_without_data_home_null_partial_grid_only",
+      "prd": "S-075 c4 + ADR-0060 §6: load_w null -> Dom no data, so only the grid is partial",
+      "in": {"pv_w": 0, "grid_w": 1000, "battery_w": 2000, "load_w": null, "devices": [{"p_w": 1200, "kind": "included"}, {"p_w": null, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 0, "battery_discharge": 2000, "grid_import": 1000, "home": null, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [],
+        "no_flow": true,
+        "devices": [{"w": 1200, "drawn": false}, {"w": null, "drawn": false}],
+        "rest": {"w": null, "drawn": false},
+        "partial": {"home": false, "grid": true}
+      }
+    },
+    {
+      "name": "S075_excluded_valid_with_home_null_grid_still_net",
+      "prd": "S-075 design §3.2 row 8: grid nodes include valid excluded loads when Dom has no data",
+      "in": {"pv_w": 0, "grid_w": 1000, "battery_w": 0, "load_w": null, "devices": [{"p_w": 7000, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 0, "battery_discharge": 0, "grid_import": 8000, "home": null, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [],
+        "no_flow": true,
+        "devices": [{"w": 7000, "drawn": false}],
+        "rest": {"w": null, "drawn": false},
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_excluded_grid_null_home_still_adds",
+      "prd": "ADR-0060 §6: grid nodes null when grid_w null, home = D + excluded",
+      "in": {"pv_w": 1000, "grid_w": null, "battery_w": 0, "load_w": 1000, "devices": [{"p_w": 500, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 1000, "battery_discharge": 0, "grid_import": null, "home": 1500, "battery_charge": 0, "grid_export": null},
+        "ribbons": [ {"from": "pv", "to": "home", "w": 1000} ],
+        "no_flow": false,
+        "devices": [{"w": 500, "drawn": true}],
+        "rest": {"w": 1000, "drawn": true},
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_small_excluded_load_value_kept_ribbon_hidden",
+      "prd": "S-075 c6: 12 W excluded still counts in Dom and Sieć",
+      "in": {"pv_w": 0, "grid_w": 600, "battery_w": 0, "load_w": 600, "devices": [{"p_w": 12, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 0, "battery_discharge": 0, "grid_import": 612, "home": 612, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [ {"from": "grid_import", "to": "home", "w": 612} ],
+        "no_flow": false,
+        "devices": [{"w": 12, "drawn": false}],
+        "rest": {"w": 600, "drawn": true},
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_exactly_20_w_excluded_is_drawn_19_is_not",
+      "prd": "S-075 c6 edge: dead zone on device ribbons",
+      "in": {"pv_w": 0, "grid_w": 500, "battery_w": 0, "load_w": 500, "devices": [{"p_w": 20, "kind": "excluded"}, {"p_w": 19, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 0, "battery_discharge": 0, "grid_import": 539, "home": 539, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [ {"from": "grid_import", "to": "home", "w": 539} ],
+        "no_flow": false,
+        "devices": [{"w": 20, "drawn": true}, {"w": 19, "drawn": false}],
+        "rest": {"w": 500, "drawn": true},
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_six_loads_mixed_kinds",
+      "prd": "S-075 c6: six loads, included without data and a tiny one",
+      "in": {"pv_w": 4000, "grid_w": 0, "battery_w": 0, "load_w": 4000, "devices": [{"p_w": 500, "kind": "included"}, {"p_w": 300, "kind": "included"}, {"p_w": 2000, "kind": "excluded"}, {"p_w": 1500, "kind": "excluded"}, {"p_w": null, "kind": "included"}, {"p_w": 15, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 4000, "battery_discharge": 0, "grid_import": 3515, "home": 7515, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [ {"from": "pv", "to": "home", "w": 4000}, {"from": "grid_import", "to": "home", "w": 3515} ],
+        "no_flow": false,
+        "devices": [{"w": 500, "drawn": true}, {"w": 300, "drawn": true}, {"w": 2000, "drawn": true}, {"w": 1500, "drawn": true}, {"w": null, "drawn": false}, {"w": 15, "drawn": false}],
+        "rest": {"w": 3200, "drawn": true},
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_explicit_included_kind_equals_no_kind",
+      "prd": "ADR-0060 §6: absent kind = included, S-068 behaviour unchanged",
+      "in": {"pv_w": 3000, "grid_w": 0, "battery_w": 0, "load_w": 3000, "devices": [{"p_w": 1800, "kind": "included"}, {"p_w": 700, "kind": "included"}]},
+      "out": {
+        "nodes": {"pv": 3000, "battery_discharge": 0, "grid_import": 0, "home": 3000, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [ {"from": "pv", "to": "home", "w": 3000} ],
+        "no_flow": false,
+        "devices": [{"w": 1800, "drawn": true}, {"w": 700, "drawn": true}],
+        "rest": {"w": 500, "drawn": true},
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_no_devices_partial_false",
+      "prd": "S-075 c5: no loads, the pre-F11 numbers, partial false",
+      "in": {"pv_w": 0, "grid_w": 600, "battery_w": 0, "load_w": 600, "devices": []},
+      "out": {
+        "nodes": {"pv": 0, "battery_discharge": 0, "grid_import": 600, "home": 600, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [ {"from": "grid_import", "to": "home", "w": 600} ],
+        "no_flow": false,
+        "devices": [],
+        "rest": null,
+        "partial": {"home": false, "grid": false}
+      }
+    },
+    {
+      "name": "S075_seventh_load_ignored_even_if_excluded",
+      "prd": "ADR-0060 §6 + max_devices: the 7th (excluded) load changes neither Dom nor Sieć",
+      "in": {"pv_w": 0, "grid_w": 700, "battery_w": 0, "load_w": 700, "devices": [{"p_w": 100, "kind": "included"}, {"p_w": 100, "kind": "included"}, {"p_w": 100, "kind": "included"}, {"p_w": 100, "kind": "included"}, {"p_w": 100, "kind": "included"}, {"p_w": 100, "kind": "included"}, {"p_w": 9000, "kind": "excluded"}]},
+      "out": {
+        "nodes": {"pv": 0, "battery_discharge": 0, "grid_import": 700, "home": 700, "battery_charge": 0, "grid_export": 0},
+        "ribbons": [ {"from": "grid_import", "to": "home", "w": 700} ],
+        "no_flow": false,
+        "devices": [{"w": 100, "drawn": true}, {"w": 100, "drawn": true}, {"w": 100, "drawn": true}, {"w": 100, "drawn": true}, {"w": 100, "drawn": true}, {"w": 100, "drawn": true}],
+        "rest": {"w": 100, "drawn": true},
+        "partial": {"home": false, "grid": false}
       }
     }
   ]
