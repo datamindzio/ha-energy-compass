@@ -86,7 +86,7 @@ function fakeBrowser() {
 }
 
 const INCLUDED_HELP = "Za licznikiem (CT) falownika — falownik już je liczy w „Dom”. Np. pompa ciepła.";
-const EXCLUDED_HELP = "Przed licznikiem (CT) falownika — falownik go nie widzi; karta doliczy je do Domu i Sieci. Np. ładowarka EV.";
+const EXCLUDED_HELP = "Przed licznikiem (CT) falownika — falownik go nie widzi; karta doliczy je do Sieci. Np. ładowarka EV.";
 
 let run = 0;
 async function editor(devices) {

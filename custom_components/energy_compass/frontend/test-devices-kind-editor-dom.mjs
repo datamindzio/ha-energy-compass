@@ -106,7 +106,7 @@ const TEXT_KIND = {
   included: "W zużyciu falownika",
   excluded: "Poza falownikiem",
   includedHelp: "Za licznikiem (CT) falownika — falownik już je liczy w „Dom”. Np. pompa ciepła.",
-  excludedHelp: "Przed licznikiem (CT) falownika — falownik go nie widzi; karta doliczy je do Domu i Sieci. Np. ładowarka EV.",
+  excludedHelp: "Przed licznikiem (CT) falownika — falownik go nie widzi; karta doliczy je do Sieci. Np. ładowarka EV.",
 };
 let run = 0;
 async function editor({ config, states }) {
