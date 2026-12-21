@@ -8,7 +8,7 @@
 // (ADR-0052 §1, FM-F9-19). The version is this script's own `?v=`; without it (tests, a dev checkout) the siblings load by plain relative URL.
 const VERSION = new URL(import.meta.url).searchParams.get("v");
 const BASE = VERSION ? new URL(`./${encodeURIComponent(VERSION)}/`, import.meta.url).pathname : "";
-const [{ flowRule }, { mountFlow }, { deviceCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS }, { LABELS, TEXT }, { addDevice, editorView, focusAfterAdd, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, kindView, rowControls, rowLabels, setEntity, setIcon, setKind, setName }] = await Promise.all(
+const [{ flowRule }, { mountFlow }, { deviceCardSize, deviceSplit, separateCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS }, { LABELS, TEXT }, { addDevice, editorView, focusAfterAdd, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, kindView, showView, rowControls, rowLabels, setEntity, setIcon, setKind, setName, setShow }] = await Promise.all(
   VERSION
     ? [
         import(`${BASE}flow/flow-rule.js`),
@@ -105,7 +105,8 @@ class EnergyCompassFlowCard extends HTMLElement {
   }
 
   getCardSize() {
-    return (this._compact ? 7 : 9) + deviceCardSize(deviceEntityIds(this._config).length, this._compact);
+    const { h, n } = deviceSplit(this._config);
+    return (this._compact ? 7 : 9) + deviceCardSize(h, this._compact) + separateCardSize(n, this._compact);
   }
 
   getGridOptions() {
@@ -352,8 +353,25 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
     kind.addEventListener("value-changed", (event) => {
       event.stopPropagation();
       const v = event.detail?.value?.kind;
-      if (v === "included" || v === "excluded") this._write(setKind(this._config, i, v), { target: "button", key: `kind${i}` });
+      // the value already shown is no write (S-085 §3.2 table)
+      if ((v === "included" || v === "excluded") && v !== kindView(this._config.devices?.[i] ?? d).kind) this._write(setKind(this._config, i, v), { target: "button", key: `kind${i}` });
     });
+    // S-085 §3.2: a second form of its own, only while the kind is `excluded` (not disabled, not hidden: absent)
+    const show = d.kind === "excluded" ? document.createElement("ha-form") : null;
+    if (show) {
+      show.hass = this._hass;
+      show.schema = [{ name: "show", required: true, selector: { select: { mode: "dropdown", options: ["separate", "home"].map((value) => ({ value, label: TEXT[`card.ed_dev_show_${value}`] })) } } }];
+      show.data = { show: showView(d).show };
+      show.computeLabel = () => TEXT["card.ed_dev_show"];
+      show.computeHelper = () => showView(this._config.devices?.[i] ?? d).help;
+      show.dataset.focus = `show${i}`;
+      show.addEventListener("value-changed", (event) => {
+        event.stopPropagation();
+        const v = event.detail?.value?.show;
+        // the value already shown is no write: an unknown `show` from YAML stays as it is
+        if ((v === "home" || v === "separate") && v !== showView(this._config.devices?.[i] ?? d).show) this._write(setShow(this._config, i, v), { target: "button", key: `show${i}` });
+      });
+    }
     return el("div", { class: "dev-row", style: "border:1px solid var(--divider-color);border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:8px" },
       el("div", { style: "display:flex;justify-content:space-between;align-items:center" },
         el("span", { style: "font-size:14px;font-weight:500;color:var(--primary-text-color)" }, labels.title),
@@ -363,6 +381,7 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
           button(`rm${i}`, "mdi:delete-outline", labels.remove, false, () => this._write(removeDevice(this._config, i), focusAfterRemove(this._config, i))))),
       entity,
       kind,
+      ...(show ? [show] : []),
       el("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px" }, name, icon));
   }
 

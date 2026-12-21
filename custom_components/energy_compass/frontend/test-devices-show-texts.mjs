@@ -3,7 +3,7 @@
 // Other specs' words are not asserted here, except `card.ed_dev_kind_excluded_help`, which S-085 §5 / S-076 §6 changes.
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
-import { test } from "./s085-red.mjs";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
