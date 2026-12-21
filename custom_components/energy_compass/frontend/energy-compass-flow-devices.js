@@ -39,6 +39,9 @@ const patch = (config, i, key, value) => {
   return withDevices(config, list.map((d, j) => (j === i ? (value ? { ...entry, [key]: value } : entry) : d)));
 };
 
+/** `config` = AFTER the add. The add picker is gone at the limit (see `editorView`): the new row's entity picker takes the focus then */
+export const focusAfterAdd = (config) => (listOf(config).length >= MAX_DEVICES ? { target: "row", index: listOf(config).length - 1 } : { target: "add" });
+
 export const addDevice = (config, entity) => (listOf(config).length >= MAX_DEVICES ? config : withDevices(config, [...listOf(config), { entity }]));
 export const setEntity = (config, i, entity) => (listOf(config)[i] && entity ? withDevices(config, listOf(config).map((d, j) => (j === i ? { ...d, entity } : d))) : config);
 export const setName = (config, i, name) => patch(config, i, "name", name);

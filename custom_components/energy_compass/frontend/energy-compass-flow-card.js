@@ -8,7 +8,7 @@
 // (ADR-0052 §1, FM-F9-19). The version is this script's own `?v=`; without it (tests, a dev checkout) the siblings load by plain relative URL.
 const VERSION = new URL(import.meta.url).searchParams.get("v");
 const BASE = VERSION ? new URL(`./${encodeURIComponent(VERSION)}/`, import.meta.url).pathname : "";
-const [{ flowRule }, { mountFlow }, { deviceCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS }, { LABELS, TEXT }, { addDevice, editorView, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, kindView, rowControls, rowLabels, setEntity, setIcon, setKind, setName }] = await Promise.all(
+const [{ flowRule }, { mountFlow }, { deviceCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS }, { LABELS, TEXT }, { addDevice, editorView, focusAfterAdd, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, kindView, rowControls, rowLabels, setEntity, setIcon, setKind, setName }] = await Promise.all(
   VERSION
     ? [
         import(`${BASE}flow/flow-rule.js`),
@@ -264,7 +264,7 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
     const help = el("div", { style: "font-size:14px;color:var(--secondary-text-color)" }, TEXT["card.ed_dev_help"]);
     const tail = [];
     if (view.showAddPicker) {
-      const add = picker(TEXT["card.ed_dev_add"], "", null, (v) => this._write(addDevice(this._config, v), { target: "add" }), false);
+      const add = picker(TEXT["card.ed_dev_add"], "", null, (v) => { const next = addDevice(this._config, v); this._write(next, focusAfterAdd(next)); }, false);
       add.dataset.focus = "add";
       tail.push(add);
       if (add.includeEntities.length === 0) tail.push(el("div", { style: "font-size:14px;color:var(--secondary-text-color)" }, TEXT["card.ed_dev_none"]));
@@ -337,7 +337,7 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
       // the row is not rebuilt by an icon write, so `d` is stale: compare with the live config
       if (v !== (this._config.devices?.[i]?.icon ?? "")) this._write(setIcon(this._config, i, v), null, true);
     });
-    const entity = picker(TEXT["card.ed_dev_entity"], d.entity, d.entity, (v) => this._write(setEntity(this._config, i, v)), true);
+    const entity = picker(TEXT["card.ed_dev_entity"], d.entity, d.entity, (v) => this._write(setEntity(this._config, i, v), { target: "row", index: i }), true);
     entity.dataset.focus = `row${i}`;
     // S-076 §3.4: the per-row kind select, an `ha-form` of HA's own select selector; `included` removes the key
     const kind = document.createElement("ha-form");
