@@ -141,7 +141,7 @@ test("kind_form_helper_with_the_schema_only_follows_the_row_after_a_reorder", as
 
 test("kind_form_helper_stays_right_while_a_name_is_typed", async () => {
   const { ed } = await editor([{ entity: "sensor.a", kind: "excluded" }]);
-  const name = ed._section.querySelectorAll("ha-textfield")[0];
+  const name = ed._section.querySelectorAll("ha-input")[0];
   name.value = "Pompa 2";
   name.dispatchEvent({ type: "input" });
   assert.equal(helperAsHa(ed, 0), EXCLUDED_HELP, "typing rebuilds nothing and the help still describes the saved kind");

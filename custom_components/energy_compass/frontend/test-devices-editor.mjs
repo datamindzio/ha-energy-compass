@@ -1,5 +1,5 @@
 // S-068 c1, c4 (docs/design/S-068.md §3.7, §7, §8 D10 D11 D12; ADR-0052 §4): the visual editor's device section — its rules, as a PURE model.
-// The editor element (HA's ha-entity-picker, ha-textfield, ha-icon-picker, ha-alert) renders from this module and fires one
+// The editor element (HA's ha-entity-picker, ha-input, ha-icon-picker, ha-alert) renders from this module and fires one
 // `config-changed` with the config these functions return; the DOM itself is checked in a real HA (designer check T-700, owner path T-710).
 //
 // Seam (QA, S-068): `frontend/energy-compass-flow-devices.js` exporting (all pure; a config in, a NEW config out, the input never mutated):
