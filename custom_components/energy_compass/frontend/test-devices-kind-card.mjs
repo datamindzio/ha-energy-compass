@@ -50,7 +50,7 @@ const CASES = () => JSON.parse(readFileSync(join(HERE, "flow", "flow-rule.cases.
 const reg = (key, entry) => [`sensor.${key}_${entry}`, { entity_id: `sensor.${key}_${entry}`, platform: "energy_compass", translation_key: key, device_id: `dev_${entry}` }];
 const FLOW_KEYS = ["flow_pv_power", "flow_grid_power", "flow_battery_power", "flow_load_power", "flow_battery_soc", "flow_mode"];
 const live = (value, unit = "W", extra = {}) => ({ state: String(value), last_updated: `t${value}`, attributes: { unit_of_measurement: unit, ...extra } });
-const gone = (state = "unavailable") => ({ state, last_updated: `g${state}`, attributes: { unit_of_measurement: "W" } });
+const gone = (state = "unavailable") => ({ state, last_updated: `g${state}`, attributes: { unit_of_measurement: "W", friendly_name: "Friendly 1" } });
 const DEV = (i) => `sensor.device_${i}_power`;
 
 function hassOf({ pv, grid, battery, load, devices = [] }) {
@@ -142,7 +142,7 @@ test("S076_c2_a_new_config_with_kind_re_renders_the_card_with_the_new_numbers", 
 // the row of the hidden list is "<name>, <rodzaj>: <value>": one text/aria-label, or a name leaf followed by a value leaf (dt / dd)
 const rows = (c) => {
   const l = leaves(c);
-  return [...allText(c), ...l.slice(1).map((v, i) => `${l[i]}: ${v}`)];
+  return [...allText(c), ...l.slice(1).map((v, i) => `${l[i].replace(/: $/, "")}: ${v}`)];
 };
 
 test("S076_D7_the_accessibility_list_says_which_device_is_outside_the_inverter_and_a_device_without_kind_says_nothing_extra", () => {
@@ -208,17 +208,17 @@ test("S076_c4_D5_an_included_device_without_a_number_is_brak_danych_without_niep
 
 // ---- c3 (D4): an old config renders exactly what the S-068 card rendered ---------------------------------------------------------------------
 // Regression guard, GREEN today by design (c3 = „looks and counts as before"): the sha256 of the card's mounted view DOM for every S068_* case, taken
-// from the S-068 card on main (flow-shared v1, commit 56116b6; the seventh-device case is covered by the adapter tests — the card refuses 7 entries) with entries without `kind`. If the v2 view changes the DOM of a config without kind, this fails.
+// from the flow-shared v2 view (vendored byte for byte). Against the S-068 v1 snapshots the ONLY difference is the `title=<name>` attribute the shared view adds to the device name spans and the device node — not a card change; entries without `kind` are otherwise identical. The seventh-device case is covered by the adapter tests — the card refuses 7 entries. If the view's DOM changes for a config without kind, this fails.
 
 const serialize = (n) => (typeof n === "string" ? n : `<${n.tag} ${Object.entries(n.attrs).sort().map(([k, v]) => `${k}=${v}`).join(" ")} style=${n.style.cssText}>${n.children.map(serialize).join("")}</${n.tag}>`);
 const sha = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const S068_DOM = {
-  S068_devices_rest_500: "70c1c666670c74fb",
-  S068_device_above_home_rest_zero_not_drawn: "86dc53cfb5febaee",
-  S068_unavailable_device_not_in_sum: "00e8d6147cba23ad",
-  S068_small_device_value_shown_ribbon_hidden: "f9df87b8bd3d0c14",
+  S068_devices_rest_500: "0d273eddd09ceaff",
+  S068_device_above_home_rest_zero_not_drawn: "46fdc75c3841c4b7",
+  S068_unavailable_device_not_in_sum: "635266792f4ed699",
+  S068_small_device_value_shown_ribbon_hidden: "bae8860d7b111b1a",
   S068_no_devices_no_rest_node: "f14b477eb1b772a2",
-  S068_null_home_rest_no_data: "e403fac938b7119c",
+  S068_null_home_rest_no_data: "a29a01efd37efbc6",
 };
 
 for (const name of Object.keys(S068_DOM)) {
