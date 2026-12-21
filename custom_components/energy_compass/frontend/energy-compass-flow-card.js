@@ -36,6 +36,19 @@ function el(tag, attrs, ...kids) {
   return e;
 }
 
+/** the first enabled `button` in a node, its light DOM and every (nested) shadow root, in document order */
+function firstButton(node, depth) {
+  if (!node || depth > 40) return null;
+  if (node.tagName === "BUTTON" && !node.disabled) return node;
+  const inShadow = node.shadowRoot ? firstButton(node.shadowRoot, depth + 1) : null;
+  if (inShadow) return inShadow;
+  for (const child of node.children ?? []) {
+    const found = firstButton(child, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
 class EnergyCompassFlowCard extends HTMLElement {
   static getConfigElement() {
     return document.createElement(EDITOR);
@@ -159,7 +172,7 @@ class EnergyCompassFlowCard extends HTMLElement {
     const key = `${this._theme}|${this._compact}`;
     if (this._viewKey !== key) {
       this._unmount();
-      this._view = mountFlow(this._host, { theme: this._theme, compact: this._compact, list: false, status: false, socSource: false, labels: LABELS, icon: (name) => el("ha-icon", { icon: name }) });
+      this._view = mountFlow(this._host, { theme: this._theme, compact: this._compact, list: false, status: false, socSource: false, labels: LABELS, icon: (name) => el("ha-icon", { icon: name, style: "--mdc-icon-size:16px" }) });
       this._viewKey = key;
     }
     const now = Date.now() / 1000;
@@ -288,7 +301,7 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
         const b = row.querySelector(`[data-focus="${key}${i}"]`);
         if (b) { b.label = label; b.setAttribute("aria-label", label); }
       }
-      const name = row.querySelector("ha-textfield");
+      const name = row.querySelector("ha-input");
       if (name) name.placeholder = states[d.entity]?.attributes?.friendly_name ?? d.entity;
     });
   }
@@ -308,12 +321,11 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
       b.addEventListener("click", onClick);
       return b;
     };
-    const name = document.createElement("ha-textfield");
+    const name = document.createElement("ha-input");
     name.label = TEXT["card.ed_dev_name"];
     name.value = d.name ?? "";
     name.placeholder = states[d.entity]?.attributes?.friendly_name ?? d.entity;
-    name.helper = TEXT["card.ed_dev_name_help"];
-    name.helperPersistent = true;
+    name.hint = TEXT["card.ed_dev_name_help"];
     name.addEventListener("input", () => this._write(setName(this._config, i, name.value.trim() === "" ? "" : name.value), null, true));
     const icon = document.createElement("ha-icon-picker");
     icon.hass = this._hass;
@@ -359,7 +371,24 @@ class EnergyCompassFlowCardEditor extends HTMLElement {
     this._focus = null;
     if (!f) return;
     const key = f.target === "add" ? "add" : f.target === "row" ? `row${f.index}` : f.key;
-    requestAnimationFrame(() => this._section.querySelector(`[data-focus="${key}"]`)?.focus());
+    requestAnimationFrame(() => {
+      const target = this._section.querySelector(`[data-focus="${key}"]`);
+      if (!target) return;
+      target.focus();
+      // HA's ha-form / ha-entity-picker take no focus themselves (and render their control asynchronously): the first button inside them does
+      if (target.tagName !== "HA-ICON-BUTTON") this._focusInside(target, 0);
+    });
+  }
+
+  /** waits (about a second of frames) until the component has rendered a button, then focuses it; stops when the row is gone */
+  _focusInside(target, tries) {
+    if (target.isConnected === false) return;
+    const button = firstButton(target, 0);
+    if (button) {
+      button.focus();
+      return;
+    }
+    if (tries < 60) requestAnimationFrame(() => this._focusInside(target, tries + 1));
   }
 
   /** `typing`: the DOM already shows the value, so it is not rebuilt (and does not lose the cursor) */

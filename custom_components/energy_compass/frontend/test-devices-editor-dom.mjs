@@ -133,7 +133,7 @@ test("S068_T692_typing_a_name_refreshes_the_aria_labels_of_the_row_buttons", asy
   const { ed } = await editor({ config: { type: "custom:x", devices: [{ entity: "sensor.a" }, { entity: "sensor.b" }] }, states: STATES });
   const before = value(ed, 0, "ha-icon-button").ariaLabel;
   assert.match(before, /Pompa/);
-  const name = value(ed, 0, "ha-textfield");
+  const name = value(ed, 0, "ha-input");
   name.value = "Klimatyzacja";
   name.dispatchEvent({ type: "input" });
   const buttons = rows(ed)[0].querySelectorAll("ha-icon-button");
@@ -160,10 +160,10 @@ test("S068_T692_entities_that_appear_while_the_editor_is_open_are_offered_by_eve
 test("S068_T692_a_renamed_entity_updates_the_name_placeholder_without_rebuilding_the_row", async () => {
   const { ed, hass } = await editor({ config: { type: "custom:x", devices: [{ entity: "sensor.a" }] }, states: STATES });
   const row = rows(ed)[0];
-  assert.equal(value(ed, 0, "ha-textfield").placeholder, "Pompa");
+  assert.equal(value(ed, 0, "ha-input").placeholder, "Pompa");
   ed.hass = hass({ ...STATES, "sensor.a": power("Pompa ciepła") });
   assert.equal(rows(ed)[0], row, "same row element");
-  assert.equal(value(ed, 0, "ha-textfield").placeholder, "Pompa ciepła");
+  assert.equal(value(ed, 0, "ha-input").placeholder, "Pompa ciepła");
 });
 
 test("S068_T692_a_row_picker_hides_the_clear_button_and_the_add_picker_does_not", async () => {

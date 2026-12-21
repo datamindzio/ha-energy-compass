@@ -142,7 +142,7 @@ test("S076_c1_D1_every_device_row_has_a_kind_select_below_the_entity_picker_and_
     const all = rows(ed)[i]._all().map((e) => e.tagName);
     assert.equal(all.filter((t) => t === "HA-FORM").length, 1, `row ${i}: exactly one ha-form`);
     assert.ok(all.indexOf("HA-ENTITY-PICKER") < all.indexOf("HA-FORM"), `row ${i}: the kind select sits under the sensor picker`);
-    assert.ok(all.indexOf("HA-FORM") < all.indexOf("HA-TEXTFIELD"), `row ${i}: and above the name field`);
+    assert.ok(all.indexOf("HA-FORM") < all.indexOf("HA-INPUT"), `row ${i}: and above the name field`);
   }
 });
 
