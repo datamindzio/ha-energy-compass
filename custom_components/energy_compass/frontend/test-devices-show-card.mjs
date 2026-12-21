@@ -190,14 +190,14 @@ test("S085_c2_changing_show_in_the_config_re_renders_the_card_with_the_new_layou
   assert.equal(sepNodes(c).length, 1);
 });
 
-test("S085_c2_a_separate_load_has_no_dev_ribbon_from_home_and_the_accessibility_words_still_say_poza_falownikiem", () => {
+test("S085_c2_a_separate_load_has_no_dev_ribbon_from_home_and_the_accessibility_words_still_say_obok_Domu", () => {
   const c = card([PC, EV(1)], hassOf({ ...P1, devices: [1200, 7000] }));
   assert.equal(elements(c, (a) => a["data-from"] === "home" && a["data-to"] === "dev:1").length, 0, "the EV is not fed from Dom");
   // the hidden list reads "<name>, <rodzaj>: <value>": one text/aria-label, or a name leaf followed by a value leaf (dt / dd)
   const l = leaves(c);
   const all = [...l, ...l.slice(1).map((v, i) => `${l[i].replace(/: $/, "")}: ${v}`)];
   walk(c._host, (n) => { for (const v of Object.values(n.attrs ?? {})) all.push(norm(v)); });
-  assert.ok(all.some((x) => x.includes("Ładowarka EV, poza falownikiem: 7,0 kW (7000 W)")), "row words: name, rodzaj, value");
+  assert.ok(all.some((x) => x.includes("Ładowarka EV, obok Domu: 7,0 kW (7000 W)")), "row words: name, rodzaj, value");
 });
 
 // ---- D6: `show` never breaks the card ---------------------------------------------------------------------------------------------------------
