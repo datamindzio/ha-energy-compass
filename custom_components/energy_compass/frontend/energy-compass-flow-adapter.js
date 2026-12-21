@@ -10,6 +10,7 @@ const UNIT_FACTOR = { W: 1, kW: 1000, MW: 1000000 };
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 const PLAN_MODES = { grid_charge: "GRID_CHARGE", hold: "HOLD", sell: "SELL", self_use: "SELF_USE" };
 const THEMES = ["auto", "light", "dark"];
+export const KINDS = ["included", "excluded"];
 export const COMPACT_BELOW_PX = 300;
 
 const parse = (state) => {
@@ -72,7 +73,10 @@ export function validateConfig(config) {
   if (devices !== undefined) {
     if (!Array.isArray(devices)) throw new Error(TEXT["card.err_devices"]);
     if (devices.length > MAX_DEVICES) throw new Error(TEXT["card.err_devices_limit"]);
-    for (const d of devices) if (typeof d?.entity !== "string" || d.entity === "") throw new Error(TEXT["card.err_device_entity"]);
+    for (const d of devices) {
+      if (typeof d?.entity !== "string" || d.entity === "") throw new Error(TEXT["card.err_device_entity"]);
+      if (Object.hasOwn(d, "kind") && !KINDS.includes(d.kind)) throw new Error(TEXT["card.err_device_kind"]);
+    }
   }
   return config;
 }
@@ -85,16 +89,16 @@ const text = (v) => (typeof v === "string" && v !== "" ? v : null);
 /** the name a device row shows: the config name, else HA's friendly name (follows a rename), else the entity id */
 export const deviceName = (device, state) => text(device?.name) ?? text(state?.attributes?.friendly_name) ?? device?.entity ?? "";
 
-/** config.devices -> [{p_w, name, icon}] in config order; `states` = `hass.states` */
+/** config.devices -> [{p_w, name, icon, kind?}] in config order (`kind` only when the entry has one: S-076 §3.2); `states` = `hass.states` */
 export function devicesOf(config, states) {
-  return configDevices(config).map((d) => ({ p_w: numberOf(states?.[d.entity]), name: deviceName(d, states?.[d.entity]), icon: text(d.icon) }));
+  return configDevices(config).map((d) => ({ p_w: numberOf(states?.[d.entity]), name: deviceName(d, states?.[d.entity]), icon: text(d.icon), ...(KINDS.includes(d.kind) ? { kind: d.kind } : {}) }));
 }
 
-/** the shared rule's output with the device layer; each `devices[i]` also carries `name` and `icon` (the rule stays pure numbers) */
+/** the shared rule's output with the device layer; each `devices[i]` also carries `name`, `icon` and `kind` when set (the rule stays pure numbers); `partial` comes from the rule */
 export function flowWithDevices(measurement, config, states) {
   const devices = devicesOf(config, states);
-  const out = flowRule({ ...measurement, devices: devices.map(({ p_w }) => ({ p_w })) });
-  return { ...out, devices: out.devices.map((d, i) => ({ ...d, name: devices[i].name, icon: devices[i].icon })) };
+  const out = flowRule({ ...measurement, devices: devices.map(({ p_w, kind }) => ({ p_w, ...(kind ? { kind } : {}) })) });
+  return { ...out, devices: out.devices.map((d, i) => ({ ...d, name: devices[i].name, icon: devices[i].icon, ...(devices[i].kind ? { kind: devices[i].kind } : {}) })) };
 }
 
 export const deviceEntityIds = (config) => configDevices(config).map((d) => d.entity);

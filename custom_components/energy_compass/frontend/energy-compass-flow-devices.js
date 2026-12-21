@@ -43,6 +43,14 @@ export const addDevice = (config, entity) => (listOf(config).length >= MAX_DEVIC
 export const setEntity = (config, i, entity) => (listOf(config)[i] && entity ? withDevices(config, listOf(config).map((d, j) => (j === i ? { ...d, entity } : d))) : config);
 export const setName = (config, i, name) => patch(config, i, "name", name);
 export const setIcon = (config, i, icon) => patch(config, i, "icon", icon);
+/** `excluded` sets the key; `included` removes it (a pre-S-076 config stays byte-identical, S-076 §3.4) */
+export const setKind = (config, i, kind) => patch(config, i, "kind", kind === "excluded" ? "excluded" : "");
+
+/** the select's value and the help of the CURRENT value (S-076 §3.4) */
+export const kindView = (device) => {
+  const kind = device?.kind === "excluded" ? "excluded" : "included";
+  return { kind, help: TEXT[`card.ed_dev_kind_${kind}_help`] };
+};
 
 export function moveDevice(config, i, delta) {
   const list = [...listOf(config)];
