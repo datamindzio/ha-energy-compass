@@ -42,6 +42,13 @@ const GUARDS = new Set([
 ]);
 
 const RED_S076 = new Set([
+  "S076_c3_D4_S068_devices_rest_500_card_DOM_with_entries_without_kind_equals_the_S068_card_snapshot",
+  "S076_c3_D4_S068_device_above_home_rest_zero_not_drawn_card_DOM_with_entries_without_kind_equals_the_S068_card_snapshot",
+  "S076_c3_D4_S068_unavailable_device_not_in_sum_card_DOM_with_entries_without_kind_equals_the_S068_card_snapshot",
+  "S076_c3_D4_S068_small_device_value_shown_ribbon_hidden_card_DOM_with_entries_without_kind_equals_the_S068_card_snapshot",
+  "S076_c3_D4_S068_no_devices_no_rest_node_card_DOM_with_entries_without_kind_equals_the_S068_card_snapshot",
+  "S076_c3_D4_S068_null_home_rest_no_data_card_DOM_with_entries_without_kind_equals_the_S068_card_snapshot",
+  // ^ S068 DOM hashes taken from flow-shared v3 (T-1063); red on main until T-998 vendors the v3 view
   "S076_D7_text_card.ed_dev_kind_excluded_help_is_the_designers_words",
   "S076_c1_D1_after_the_write_the_row_shows_excluded_and_its_help_follows_the_choice",
   "S076_c1_D1_an_entry_with_kind_excluded_in_yaml_shows_excluded_with_the_excluded_help",

@@ -1,5 +1,5 @@
 // S-076 c2, c3, c4 (docs/design/S-076.md §3.1, §8 D3 D4 D5 D7 in the ems repo): the CARD ELEMENT end to end — fake `hass` in, the mounted shared view's
-// DOM out (same minimal fake DOM as test-card-states.mjs; the vendored view is flow-shared v2 after `make flow-export`).
+// DOM out (same minimal fake DOM as test-card-states.mjs; the vendored view is flow-shared v3 after `make flow-export`).
 // What is read from the view (names from the spec, §8 D3 / D5 / D7): ribbon elements carry `data-from`, `data-to`, `data-w` (devices as `dev:<i>`,
 // the rest as `rest`); node values are text leaves in „3,0 kW" format; the node mark is the leaf „niepełne"; the note is one text leaf; the
 // accessibility rows carry the device words (read from text leaves or aria-label values).
@@ -209,17 +209,17 @@ test("S076_c4_D5_an_included_device_without_a_number_is_brak_danych_without_niep
 
 // ---- c3 (D4): an old config renders exactly what the S-068 card rendered ---------------------------------------------------------------------
 // Regression guard, GREEN today by design (c3 = „looks and counts as before"): the sha256 of the card's mounted view DOM for every S068_* case, taken
-// from the flow-shared v2 view (vendored byte for byte). Against the S-068 v1 snapshots the ONLY difference is the `title=<name>` attribute the shared view adds to the device name spans and the device node — not a card change; entries without `kind` are otherwise identical. The seventh-device case is covered by the adapter tests — the card refuses 7 entries. If the view's DOM changes for a config without kind, this fails.
+// from the flow-shared v3 view (vendored byte for byte). Against the S-068 v1 snapshots the differences are the `title=<name>` attribute the shared view adds to the device name spans and the device node, and (v3) one aria-hidden measuring probe `<div aria-hidden=true class=prb>` — not card changes; entries without `kind` are otherwise identical. The seventh-device case is covered by the adapter tests — the card refuses 7 entries. If the view's DOM changes for a config without kind, this fails.
 
 const serialize = (n) => (typeof n === "string" ? n : `<${n.tag} ${Object.entries(n.attrs).sort().map(([k, v]) => `${k}=${v}`).join(" ")} style=${n.style.cssText}>${n.children.map(serialize).join("")}</${n.tag}>`);
 const sha = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const S068_DOM = {
-  S068_devices_rest_500: "0d273eddd09ceaff",
-  S068_device_above_home_rest_zero_not_drawn: "46fdc75c3841c4b7",
-  S068_unavailable_device_not_in_sum: "635266792f4ed699",
-  S068_small_device_value_shown_ribbon_hidden: "bae8860d7b111b1a",
-  S068_no_devices_no_rest_node: "f14b477eb1b772a2",
-  S068_null_home_rest_no_data: "a29a01efd37efbc6",
+  S068_devices_rest_500: "a95ef5882ad9266d",
+  S068_device_above_home_rest_zero_not_drawn: "54982546d545ca7d",
+  S068_unavailable_device_not_in_sum: "3a0f95ef81f74976",
+  S068_small_device_value_shown_ribbon_hidden: "0fb3e4f5c1173cfb",
+  S068_no_devices_no_rest_node: "9ab19e7599b64315",
+  S068_null_home_rest_no_data: "6e220e490cdea702",
 };
 
 for (const name of Object.keys(S068_DOM)) {
