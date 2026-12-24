@@ -4,7 +4,7 @@
 // hidden list `dl.sr`. Width reaches the card through ResizeObserver (< 300 px = compact).
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
-import { testNew as test } from "./s144-red.mjs";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { C3, DEV, hassOf } from "./s144-hass.mjs";
 

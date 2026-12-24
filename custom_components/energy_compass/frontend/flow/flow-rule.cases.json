@@ -1,6 +1,6 @@
 {
   "description": "Live power-flow rule of PRD §3.8 (F9), ADR-0051. Normative for cloud/panel/src/flow/flow-rule.js (panel live view S-063, widget S-066) and its byte-identical copy custom_components/energy_compass/frontend/flow/flow-rule.js in ha-energy-compass (card S-067/S-068, which also keeps a byte-identical copy of THIS file). Inputs are the signed powers of the wire/entities [W]; null = no data. Outputs: node magnitudes [W] (null = no data, shown „brak danych”), ribbons that are DRAWN (w >= dead_zone_w) in rule order, no_flow = no ribbon drawn. Values within `tolerance` (absolute W).",
-  "shared_version": 3,
+  "shared_version": 4,
   "dead_zone_w": 20,
   "max_devices": 6,
   "tolerance": 1e-06,
