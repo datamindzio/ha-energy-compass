@@ -1,4 +1,4 @@
-// flow-shared v3 — source of truth: ems cloud/panel/src/flow/flow-view.js; do not edit a copy
+// flow-shared v4 — source of truth: ems cloud/panel/src/flow/flow-view.js; do not edit a copy
 // SVG renderer of the live flow chart (docs/design/S-063.md §4, ADR-0051): ribbons, "+"/"−" particles, nodes, compact tiles, status line, mode
 // row, flow list, and (S-068, only when `flow.devices` is non-empty) the device layer: Dom → devices / „Pozostałe”. All text comes in through `labels`; time comes from `meta` and the rAF timestamp; the shapes come from `flow-rule.js`.
 import { FRAME_CAP_MS, TWEEN_MS, density, makePath, newStream, opacity, prefill, retarget, settled, speed, step, valueAt } from "./flow-anim.js";
@@ -136,40 +136,34 @@ export function mountFlow(el, opts) {
     const small = d < 480;
     const nw = small ? clamp(0.28 * d, 92, 120) : clamp(0.2 * d, 128, 168);
     const hh = small ? 21 : 25;
-    const hs = small ? [68, 119, 68] : [86, 120, 86];
+    const nh = small ? 68 : 86; // S-143 §3.1: one height for every main node, the battery too
     const gap = small ? 12 : 20;
-    const tops = [hh, hh + hs[0] + gap, hh + hs[0] + gap + hs[1] + gap];
     const seps = sepIdx();
     const nr = rightW(d);
     const rw = seps.length ? nr : nw;
-    /** per node: column, box (S-084 §3.1; with no separate load exactly the three rows of before) */
+    /** per node: column, box (S-143 §3.1): the sinks are stacked from the header row down, the block of the three sources is centred on them */
     /** @type {Record<string, {col: "l"|"r", top: number, h: number, w: number}>} */
-    const boxes = {
-      pv: { col: "l", top: tops[0], h: hs[0], w: nw },
-      battery_discharge: { col: "l", top: tops[1], h: hs[1], w: nw },
-      grid_import: { col: "l", top: tops[2], h: hs[2], w: nw },
-      home: { col: "r", top: tops[0], h: hs[0], w: rw },
-      battery_charge: { col: "r", top: tops[1], h: hs[1], w: rw },
-      grid_export: { col: "r", top: tops[2], h: hs[2], w: rw },
+    const boxes = {};
+    let y = hh;
+    /** @param {string} k @param {number} bh @param {number} after */
+    const put = (k, bh, after) => {
+      boxes[k] = { col: "r", top: y, h: bh, w: rw };
+      y += bh + after;
     };
-    let H = tops[2] + hs[2];
-    if (seps.length) {
-      const inner = nr - (small ? 18 : 24);
-      const sg = small ? 8 : 10;
-      let y = tops[2];
-      for (const i of seps) {
-        const lines = nameLines(flow.devices[i].name || "", inner);
-        const hgt = small ? clamp(26 + 16 * lines, 58, 90) : clamp(36 + 16 * lines, 68, 100);
-        boxes[`dev:${i}`] = { col: "r", top: y, h: hgt, w: nr };
-        y += hgt + sg;
-      }
-      const doSieci = y - sg + gap;
-      boxes.grid_export.top = doSieci;
-      boxes.grid_import.top = Math.round((boxes[`dev:${seps[0]}`].top + doSieci) / 2);
-      H = doSieci + hs[2];
-    }
+    put("home", nh, gap);
+    put("battery_charge", nh, gap);
+    const inner = nr - (small ? 18 : 24);
+    const sg = small ? 8 : 10;
+    seps.forEach((i, n) => {
+      const lines = nameLines(flow.devices[i].name || "", inner);
+      put(`dev:${i}`, small ? clamp(26 + 16 * lines, 58, 90) : clamp(36 + 16 * lines, 68, 100), n === seps.length - 1 ? gap : sg);
+    });
+    put("grid_export", nh, 0);
+    const H = y;
+    const top = hh + Math.round((H - hh - (3 * nh + 2 * gap)) / 2);
+    LEFT.forEach((k, n) => (boxes[k] = { col: "l", top: top + n * (nh + gap), h: nh, w: nw }));
     const rightKeys = ["home", "battery_charge", ...seps.map((i) => `dev:${i}`), "grid_export"];
-    return { side, d, small, nw, rw, seps, boxes, rightKeys, hs, tops, H, T: small ? 56 : 72, Ts: small ? 44 : 52, vf: small ? 16 : d < 720 ? 22 : 24 };
+    return { side, d, small, nw, rw, seps, boxes, rightKeys, nh, hh, H, T: small ? 56 : 72, Ts: small ? 44 : 52, vf: small ? 16 : d < 720 ? 22 : 24 };
   }
   /** device layer region (S-068 §3.2) for the diagram geometry `g`: the home loads and „Pozostałe” only */
   function devGeo(/** @type {Any} */ g) {
@@ -177,7 +171,7 @@ export function mountFlow(el, opts) {
     const nh = g.small ? 44 : 52;
     const gp = g.small ? 8 : 10;
     const stack = m * nh + (m - 1) * gp;
-    const rootH = g.hs[0];
+    const rootH = g.nh;
     const hh = g.small ? 21 : 25;
     const body = Math.max(stack, rootH);
     return { nd: rightW(g.d), nh, gp, stack, rootH, hh, H: hh + body, nw: g.nw, sTop: hh + (body - stack) / 2, rTop: hh + (body - rootH) / 2, cy: hh + body / 2, Td: g.small ? 36 : 44 };
@@ -383,14 +377,10 @@ export function mountFlow(el, opts) {
   }
 
   // ---------- text parts ----------
-  /** `mark`: the value lacks an excluded load without data — the second line says „niepełne” instead of the exact W (S-075 §3.3) @param {number|null} v @param {boolean} [two] @param {boolean} [mark] */
-  function valueNodes(v, two = true, mark = false) {
-    if (v === null || v === undefined) return [h("div", { class: "v nodata" }, L("no_data")), two ? h("div", { class: "mu" }, NBSP) : null];
-    if (two && mark) return [h("div", { class: "v" }, fmtW(v)), h("div", { class: "mu pm" }, L("partial_mark"))];
-    return [h("div", { class: "v" }, fmtW(v)), two ? h("div", { class: "mu" }, Math.round(v) >= 1000 ? fmtExact(v) : NBSP) : null];
-  }
+  /** @param {number|null} v */
+  const valueNode = (v) => (v === null || v === undefined ? h("div", { class: "v nodata" }, L("no_data")) : h("div", { class: "v" }, fmtW(v)));
   const partialOf = (/** @type {string} */ k) => (k === "home" ? flow.partial?.home : k === "grid_import" || k === "grid_export" ? flow.partial?.grid : false) === true;
-  /** note under the device layer (S-075 §3.3 item 3, split by S-084 §3.5): 0–2 sentences — the excluded loads of Dom without data (when Dom is partial), then every other one (when Sieć is partial) */
+  /** sentences under the chart (S-075 §3.3 item 3, split by S-084 §3.5): 0–2 sentences — the excluded loads of Dom without data (when Dom is partial), then every other one (when Sieć is partial) */
   function partialNote() {
     const p = flow.partial;
     if (!p || (!p.home && !p.grid)) return null;
@@ -404,13 +394,22 @@ export function mountFlow(el, opts) {
   }
   /** @param {string} src */
   const srcText = (src) => L(`soc_src_text.${src}`);
-  function socLines() {
+  const socText = () => (meta.soc_pct === null || meta.soc_pct === undefined ? "—" : `${Math.round(meta.soc_pct)}${NBSP}%`);
+  /** third line of a battery node / tile: icon and % */
+  function socLine() {
     const pct = meta.soc_pct;
     const icon = h("svg", { width: 14, height: 8, "aria-hidden": "true", style: "vertical-align:-1px;margin-right:4px" }, h("rect", { x: 0.5, y: 0.5, width: 13, height: 7, fill: "none", stroke: "currentColor" }), h("rect", { x: 1, y: 1, width: pct === null || pct === undefined ? 0 : clamp(pct, 0, 100) * 0.12, height: 6, fill: "currentColor" }));
-    const soc = h("div", { class: "soc" }, icon, pct === null || pct === undefined ? "—" : `${Math.round(pct)}${NBSP}%`);
-    const s = meta.soc_src;
-    const word = !s ? "—" : [s === "estimator_unanchored" ? h("span", { "aria-hidden": "true" }, "◌ ") : null, srcText(s)];
-    return [soc, h("div", { class: "src", style: opts.socSource === false ? null : undefined }, opts.socSource === false ? NBSP : word)];
+    return h("div", { class: "soc" }, icon, socText());
+  }
+  /** footnotes under the chart (S-143 §3.3): the SOC source, then the loads without data; no paragraph → no block. The source line is aria-hidden: the node list says it */
+  function footnotes() {
+    const code = opts.socSource === false ? null : meta.soc_src;
+    const word = code ? srcText(code) : "";
+    const unanchored = code === "estimator_unanchored";
+    const [pre, post = ""] = L("soc_src").split("<tekst>");
+    const src = word ? h("p", { class: "ps", "aria-hidden": "true" }, unanchored ? h("span", { class: "g" }, "◌") : null, unanchored ? " " : null, `${L("t.battery")} ${socText()}, ${pre}`, h("span", { class: unanchored ? "un" : null }, word), post) : null;
+    const ps = [src, partialNote()].filter(Boolean);
+    return ps.length ? h("div", { class: "ft" }, ...ps) : null;
   }
   function statusLine() {
     const t = fmtTime(meta.t, meta.now);
@@ -494,7 +493,7 @@ export function mountFlow(el, opts) {
     const style = `${left ? "left" : "right"}:0;top:${b.top}px;width:${b.w}px;height:${b.h}px;--c:var(${T(NODE_COLOR[/** @type {"pv"} */ (k)])})`;
     const wide = !g.small;
     return h("div", { class: `nd ${left ? "l" : "r"} n-${k === "pv" ? "pv" : "x"}${v === null || v < 20 ? " idle" : ""}${wide ? " wide" : ""}${!left && g.seps.length ? " rp" : ""}`, style, "data-node": k },
-      ...[h("div", { class: "lb" }, L(`n.${k}`)), ...valueNodes(v, true, partialOf(k)), ...(battery ? socLines() : [])].filter(Boolean).flatMap((x) => [x, " "]));
+      ...[h("div", { class: "lb" }, L(`n.${k}`)), valueNode(v), ...(battery ? [socLine()] : [])].filter(Boolean).flatMap((x) => [x, " "]));
   }
   /** node of a separate load (S-084 §3.2): name (wraps), value, and — only when the host passes `icon` — the icon at the right end of the value line */
   function sepNode(/** @type {number} */ i, /** @type {Any} */ g) {
@@ -503,8 +502,7 @@ export function mountFlow(el, opts) {
     const v = d.w;
     const name = d.name || "";
     const ic = d.icon && typeof opts.icon === "function" ? opts.icon(d.icon) : null;
-    const val = valueNodes(v, false)[0];
-    const vr = h("div", { class: "vr" }, val, ic instanceof Node ? h("span", { class: "ic", "aria-hidden": "true" }, ic) : null);
+    const vr = h("div", { class: `vr${v === null ? " na" : ""}` }, valueNode(v), ic instanceof Node ? h("span", { class: "ic", "aria-hidden": "true" }, ic) : null);
     return h("div", { class: `nd r sn${v === null || v < 20 ? " idle" : ""}${g.small ? "" : " wide"}`, style: `right:0;top:${b.top}px;width:${b.w}px;height:${b.h}px;--c:var(--f-home)`, title: name, "data-node": `dev:${i}`, "data-sep-node": String(i) }, ...withGaps([h("div", { class: "lb nm", title: name }, name), vr]));
   }
   const withGaps = (/** @type {Any[]} */ xs) => xs.filter(Boolean).flatMap((x) => [x, " "]);
@@ -514,7 +512,7 @@ export function mountFlow(el, opts) {
     const name = isRest ? L("n.rest") : d.name || "";
     const ic = !isRest && d.icon && typeof opts.icon === "function" ? opts.icon(d.icon) : null;
     const lb = h("div", { class: "lb" }, ic instanceof Node ? h("span", { class: "ic", "aria-hidden": "true" }, ic) : null, h("span", { class: "nm", title: name }, name));
-    return h("div", { class: `nd r dn${v === null || v < 20 ? " idle" : ""}${g.small ? "" : " wide"}${isRest ? " rest" : ""}`, style: `right:0;top:${devY(dg, slot) - dg.nh / 2}px;width:${dg.nd}px;height:${dg.nh}px;--c:var(--f-home)`, title: name, "data-device": isRest ? "rest" : String(i) }, ...withGaps([lb, ...valueNodes(v, false)]));
+    return h("div", { class: `nd r dn${v === null || v < 20 ? " idle" : ""}${g.small ? "" : " wide"}${isRest ? " rest" : ""}`, style: `right:0;top:${devY(dg, slot) - dg.nh / 2}px;width:${dg.nd}px;height:${dg.nh}px;--c:var(--f-home)`, title: name, "data-device": isRest ? "rest" : String(i) }, ...withGaps([lb, valueNode(v)]));
   }
   /** heading of the device layer / the compact home list: „Pobory” as before, „Pobory w domu” once a load stands beside Dom (S-084 §3.3) */
   const devTitle = () => (sepIdx().length ? L("dev_title_home") : L("dev_title"));
@@ -523,7 +521,7 @@ export function mountFlow(el, opts) {
     const dl = /** @type {Any[]} */ (flow.devices ?? []);
     const hl = homeIdx();
     const v = flow.nodes.home;
-    const rootNode = h("div", { class: `nd l n-x${v === null || v < 20 ? " idle" : ""}${g.small ? "" : " wide"}`, style: `left:0;top:${dg.rTop}px;width:${dg.nw}px;height:${dg.rootH}px;--c:var(--f-home)`, "data-device-root": true }, ...withGaps([h("div", { class: "lb" }, L("n.home")), ...valueNodes(v, true, partialOf("home"))]));
+    const rootNode = h("div", { class: `nd l n-x${v === null || v < 20 ? " idle" : ""}${g.small ? "" : " wide"}`, style: `left:0;top:${dg.rTop}px;width:${dg.nw}px;height:${dg.rootH}px;--c:var(--f-home)`, "data-device-root": true }, ...withGaps([h("div", { class: "lb" }, L("n.home")), valueNode(v)]));
     dsvg.setAttribute("width", String(g.d));
     dsvg.setAttribute("height", String(dg.H));
     dsvg.setAttribute("viewBox", `0 0 ${g.d} ${dg.H}`);
@@ -558,13 +556,13 @@ export function mountFlow(el, opts) {
     const battV = big(n.battery_charge, n.battery_discharge);
     /** @type {Any[][]} */
     const defs = [
-      ["pv", L("n.pv"), n.pv, active(n.pv) ? dir("→", "produce") : null, n.pv !== null && n.pv >= 20],
+      ["pv", L("n.pv"), n.pv, active(n.pv) ? dir("→", "produce") : n.pv === null ? null : dir("", "idle"), n.pv !== null && n.pv >= 20],
       ["home", L("n.home"), n.home, active(n.home) ? dir("←", "consume") : n.home === null ? null : dir("", "idle"), n.home !== null && n.home >= 20],
       ["grid", L("t.grid"), gridV, active(n.grid_import) ? dir("↓", "import") : active(n.grid_export) ? dir("↑", "export") : gridV === null ? null : dir("", "idle"), active(n.grid_import) || active(n.grid_export)],
       ["batt", L("t.battery"), battV, active(n.battery_discharge) ? dir("↑", "discharge") : active(n.battery_charge) ? dir("↓", "charge") : battV === null ? null : dir("", "idle"), active(n.battery_charge) || active(n.battery_discharge)],
     ];
     const col = { pv: "pv", home: "home", grid: "grid", batt: "batt" };
-    return h("div", { class: "tiles" }, ...defs.map(([k, label, v, d, on]) => h("div", { class: `tile${on ? "" : " idle"}`, style: `--c:var(${T(/** @type {Any} */ (col)[k])})` }, h("div", { class: "lb mu" }, label), ...valueNodes(v, false), h("div", null, ...(d ?? [NBSP])), ...(v !== null && (k === "home" ? partialOf("home") : k === "grid" && partialOf("grid_import")) ? [h("div", { class: "pm" }, L("partial_mark"))] : []), ...(k === "batt" ? socLines() : []))),
+    return h("div", { class: "tiles" }, ...defs.map(([k, label, v, d, on]) => h("div", { class: `tile${on ? "" : " idle"}`, style: `--c:var(${T(/** @type {Any} */ (col)[k])})` }, h("div", { class: "lb mu" }, label), valueNode(v), h("div", { class: d ? null : "de" }, ...(d ?? [NBSP])), k === "batt" ? socLine() : null)),
     );
   }
 
@@ -589,7 +587,7 @@ export function mountFlow(el, opts) {
       }
       dia.removeAttribute("style");
       dia.replaceChildren(...[tiles(), flow.no_flow ? h("div", { class: "mu" }, L("no_flow")) : null, hasSep ? sepList() : null, hasDev ? devList() : null].filter(Boolean));
-      fig.replaceChildren(dia, ...[partialNote()].filter(Boolean), srl, lst);
+      fig.replaceChildren(dia, ...[footnotes()].filter(Boolean), srl, lst);
       return;
     }
     if (!svg) {
@@ -611,11 +609,11 @@ export function mountFlow(el, opts) {
     svg.setAttribute("height", String(g.H));
     svg.setAttribute("viewBox", `0 0 ${g.d} ${g.H}`);
     dia.style.cssText = `width:${g.d}px;height:${g.H}px;max-width:100%`;
-    const headers = [h("div", { class: "hd", style: "left:0" }, L("sources")), h("div", { class: "hd", style: "right:0;text-align:right" }, L("sinks"))];
-    const nf = flow.no_flow ? [h("div", { class: "nf", style: `left:${g.nw}px;right:${g.rw}px;top:${g.H / 2 - 9}px` }, L("no_flow"))] : [];
+    const headers = [h("div", { class: "hd", style: `left:0;top:${g.boxes.pv.top - g.hh}px` }, L("sources")), h("div", { class: "hd", style: "right:0;text-align:right" }, L("sinks"))];
+    const nf = flow.no_flow ? [h("div", { class: "nf", style: `left:${g.nw}px;right:${g.rw}px;top:${(g.hh + g.H) / 2 - 9}px` }, L("no_flow"))] : [];
     dia.replaceChildren(svg, ...headers, ...[...LEFT, "home", "battery_charge"].map((k) => nodeBox(k, g)), ...g.seps.map((/** @type {number} */ i) => sepNode(i, g)), nodeBox("grid_export", g), ...nf);
     if (hasDev) devRegion(g);
-    fig.replaceChildren(dia, ...(hasDev ? [dev] : []), ...[partialNote()].filter(Boolean), srl, lst);
+    fig.replaceChildren(dia, ...(hasDev ? [dev] : []), ...[footnotes()].filter(Boolean), srl, lst);
   }
 
   // ---------- inputs ----------

@@ -1,4 +1,4 @@
-// flow-shared v3 — source of truth: ems cloud/panel/src/flow/flow-anim.js; do not edit a copy
+// flow-shared v4 — source of truth: ems cloud/panel/src/flow/flow-anim.js; do not edit a copy
 // Pure animation model of the flow chart (docs/design/S-063.md §4.5, ADR-0051): constants of the designer, tween, ribbon centre-line path and
 // the particles on it. Time is a parameter (ms), never read from a global clock; no DOM.
 

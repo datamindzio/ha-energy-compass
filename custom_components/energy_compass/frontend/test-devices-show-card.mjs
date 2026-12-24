@@ -7,7 +7,7 @@
 // Real layout (no horizontal scroll, nothing overlapping at 280 / 360 / 720 px) cannot be measured in node: D13 / D14 are the designer's.
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
-import { test } from "./s144-red.mjs";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

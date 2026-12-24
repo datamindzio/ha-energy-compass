@@ -48,6 +48,14 @@ jobs:
       - name: Test the dashboard state bands (Node built-in test runner)
         working-directory: tools/dashboards
         run: node --test test-*.mjs
+      # The flow card layout tests measure text in a real browser: paint it in Roboto, the font Home Assistant serves.
+      # The card asks for system-ui first, and Chrome takes that from fontconfig's sans-serif, so installing Roboto is not enough.
+      - name: Use Roboto as the system font
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-roboto
+          mkdir -p ~/.config/fontconfig
+          echo '<fontconfig><alias binding="strong"><family>sans-serif</family><prefer><family>Roboto</family></prefer></alias></fontconfig>' > ~/.config/fontconfig/fonts.conf
+          fc-match 'system\-ui' | grep Roboto
       - name: Test the flow card (Node built-in test runner)
         working-directory: custom_components/energy_compass/frontend
         run: node --test test-*.mjs

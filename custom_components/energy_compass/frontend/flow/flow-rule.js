@@ -1,4 +1,4 @@
-// flow-shared v3 — source of truth: ems cloud/panel/src/flow/flow-rule.js; do not edit a copy
+// flow-shared v4 — source of truth: ems cloud/panel/src/flow/flow-rule.js; do not edit a copy
 // The live power-flow rule of PRD §3.8 (F9), ADR-0051, with the loads of PRD §3.10 (F11, S-075, ADR-0060 §6) and the excluded loads
 // beside Dom of PRD §3.12 (F13, S-084, ADR-0062 §5): pure, no clock, no DOM.
 // Normative cases: api/core/flow-rule.cases.json (rule text "flow-shared v3" there).

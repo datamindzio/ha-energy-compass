@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "./s144-red.mjs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const FLOW = join(dirname(fileURLToPath(import.meta.url)), "flow");

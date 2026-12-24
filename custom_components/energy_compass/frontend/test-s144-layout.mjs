@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, extname, join, normalize } from "node:path";
 import { after, before } from "node:test";
-import { testNew as test } from "./s144-red.mjs";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { SCENES } from "./s144-hass.mjs";
 
