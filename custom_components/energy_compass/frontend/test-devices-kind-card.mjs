@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test } from "./s144-red.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -86,7 +86,9 @@ const elements = (c, pred) => { const out = []; walk(c._host, (n) => { if (pred(
 const ribbon = (c, from, to) => elements(c, (a) => a["data-from"] === from && a["data-to"] === to).map((e) => Number(e.attrs["data-w"]));
 const toWatts = (c, to) => elements(c, (a) => a["data-to"] === to).map((e) => Number(e.attrs["data-w"]));
 const allText = (c) => { const out = leaves(c); walk(c._host, (n) => { for (const v of Object.values(n.attrs ?? {})) out.push(norm(v)); }); return out; };
-const marks = (c) => leaves(c).filter((l) => l === "niepełne").length;
+// S-143 / S-144: no box says „niepełne” any more; the hidden list for screen readers keeps it (S-143 c10)
+const marks = (c) => { let n = 0; walk(c._host, (x) => { if (x.tag === "dd") n += x.children.filter((k) => typeof k === "string" && /, niepełne$/.test(norm(k))).length; }); return n; };
+const boxMarks = (c) => { let n = 0; for (const box of elements(c, (a) => "data-node" in a || "data-device" in a || "data-device-root" in a || "data-sep-node" in a)) walk(box, (x) => { n += x.children.filter((k) => typeof k === "string" && norm(k).includes("niepełne")).length; }); return n; };
 
 const P1 = { pv: 0, grid: 1000, battery: 2000, load: 3000 };
 const P2 = { pv: 5000, grid: -3000, battery: 0, load: 2000 };
@@ -162,13 +164,14 @@ test("S076_D7_an_explicit_included_device_is_read_as_w_zuzyciu_falownika", () =>
 // ---- c4 (D5): an excluded device without a number ---------------------------------------------------------------------------------------------
 
 for (const dead of ["unavailable", "unknown"]) {
-  test(`S076_c4_D5_P1_with_the_EV_${dead}_Dom_3_Sieć_1_marked_niepelne_and_the_note_names_the_device`, () => {
+  test(`S076_c4_D5_P1_with_the_EV_${dead}_Dom_3_Sieć_1_partial_in_the_list_only_and_the_note_names_the_device`, () => {
     const hass = hassOf({ ...P1, devices: [1200, gone(dead)] });
     const c = card(cfg(undefined, "excluded"), hass);
     const l = leaves(c);
     assert.ok(l.includes("3,0 kW"), "Dom 3,0 kW");
     assert.ok(l.includes("1,0 kW"), "Z sieci 1,0 kW");
-    assert.ok(marks(c) >= 3, `„niepełne” on Dom, Z sieci and Do sieci (got ${marks(c)})`);
+    assert.ok(marks(c) >= 3, `the hidden list says „niepełne” for Dom, Z sieci and Do sieci (got ${marks(c)})`);
+    assert.equal(boxMarks(c), 0, "no node says „niepełne” (S-143 c6)");
     assert.equal(l.filter((x) => x === NOTE_BOTH).length, 1, `the note, exactly once, in ${JSON.stringify(l)}`);
     assert.ok(l.includes("brak danych"), "EV node „brak danych”");
     assert.deepEqual(toWatts(c, "dev:1"), [], "no ribbon for the EV");
@@ -182,7 +185,8 @@ test("S076_c4_D5_with_the_load_sensor_down_too_the_note_says_Sieć_only_and_Dom_
   const l = leaves(c);
   assert.ok(l.includes("Sieć nie obejmuje: Friendly 1 — brak danych."), `in ${JSON.stringify(l)}`);
   assert.ok(!l.includes(NOTE_BOTH));
-  assert.ok(marks(c) >= 1 && marks(c) < 3, "grid nodes marked, Dom not");
+  assert.ok(marks(c) >= 1 && marks(c) < 3, "the hidden list marks the grid rows, Dom not");
+  assert.equal(boxMarks(c), 0, "no node says „niepełne” (S-143 c6)");
   assert.ok(l.includes("brak danych"), "Dom „brak danych”");
 });
 
@@ -209,17 +213,17 @@ test("S076_c4_D5_an_included_device_without_a_number_is_brak_danych_without_niep
 
 // ---- c3 (D4): an old config renders exactly what the S-068 card rendered ---------------------------------------------------------------------
 // Regression guard, GREEN today by design (c3 = „looks and counts as before"): the sha256 of the card's mounted view DOM for every S068_* case, taken
-// from the flow-shared v3 view (vendored byte for byte). Against the S-068 v1 snapshots the differences are the `title=<name>` attribute the shared view adds to the device name spans and the device node, and (v3) one aria-hidden measuring probe `<div aria-hidden=true class=prb>` — not card changes; entries without `kind` are otherwise identical. The seventh-device case is covered by the adapter tests — the card refuses 7 entries. If the view's DOM changes for a config without kind, this fails.
+// from the flow-shared v4 view (vendored byte for byte; S-144). Against the S-068 v1 snapshots the differences are the `title=<name>` attribute the shared view adds to the device name spans and the device node, and (v3) one aria-hidden measuring probe `<div aria-hidden=true class=prb>` — not card changes; entries without `kind` are otherwise identical. The seventh-device case is covered by the adapter tests — the card refuses 7 entries. If the view's DOM changes for a config without kind, this fails.
 
 const serialize = (n) => (typeof n === "string" ? n : `<${n.tag} ${Object.entries(n.attrs).sort().map(([k, v]) => `${k}=${v}`).join(" ")} style=${n.style.cssText}>${n.children.map(serialize).join("")}</${n.tag}>`);
 const sha = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 const S068_DOM = {
-  S068_devices_rest_500: "a95ef5882ad9266d",
-  S068_device_above_home_rest_zero_not_drawn: "54982546d545ca7d",
-  S068_unavailable_device_not_in_sum: "3a0f95ef81f74976",
-  S068_small_device_value_shown_ribbon_hidden: "0fb3e4f5c1173cfb",
-  S068_no_devices_no_rest_node: "9ab19e7599b64315",
-  S068_null_home_rest_no_data: "6e220e490cdea702",
+  S068_devices_rest_500: "86d96e3c3a1c7622",
+  S068_device_above_home_rest_zero_not_drawn: "e8ff8bccc84bef3c",
+  S068_unavailable_device_not_in_sum: "4a658f4fcc9468e9",
+  S068_small_device_value_shown_ribbon_hidden: "133c1c2569906fa0",
+  S068_no_devices_no_rest_node: "b360c7d1466d1769",
+  S068_null_home_rest_no_data: "910101601be25057",
 };
 
 for (const name of Object.keys(S068_DOM)) {
