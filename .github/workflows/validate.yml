@@ -48,6 +48,9 @@ jobs:
       - name: Test the dashboard state bands (Node built-in test runner)
         working-directory: tools/dashboards
         run: node --test test-*.mjs
+      # The flow card layout tests measure text in a real browser: use Roboto, the font Home Assistant serves.
+      - name: Install Roboto
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-roboto
       - name: Test the flow card (Node built-in test runner)
         working-directory: custom_components/energy_compass/frontend
         run: node --test test-*.mjs
