@@ -49,7 +49,8 @@
 .ecf .dev{position:relative;max-width:100%;border-top:1px solid var(--divider);padding-top:var(--sp-3)}.ecf .dev.wide{padding-top:var(--sp-4)}
 .ecf .dv{position:relative;max-width:100%}.ecf .dv>svg{position:absolute;left:0;top:0}
 .ecf .nd.dn{padding:3px 8px 3px 10px}.ecf .nd.dn.wide{padding:5px 10px 5px 12px}.ecf .nd.dn.rest{border:1px dashed var(--border)}
-.ecf .dn .lb{display:flex;align-items:center;gap:4px;height:17px;white-space:nowrap}.ecf .dn .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}.ecf .dn .ic{flex:none;display:inline-flex;width:16px;height:16px;color:var(--text-muted)}
+/* device name line: a wide system font (DejaVu Sans) takes the side paddings and the icon gap down to 1 px before the name is cut; a name that fits does not move */
+.ecf .dn .lb{display:flex;align-items:center;height:17px;margin:0 -7px 0 -5px;white-space:nowrap}.ecf .dn .lb::before{content:"";flex:0 1000000 5px}.ecf .dn .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}.ecf .dn .ic{flex:0 1000000 20px;min-width:17px;display:inline-flex;height:16px;color:var(--text-muted)}
 .ecf .dn .v{font-size:16px;line-height:19px}.ecf .dn.wide .v{font-size:18px;line-height:23px}.ecf .dn .v.nodata{font-size:var(--fs-meta);line-height:17px;white-space:nowrap}
 .ecf .dcl{margin-top:var(--sp-2)}.ecf .dcl .tt{font-size:var(--fs-meta);font-weight:600;color:var(--text-muted);line-height:17px}
 .ecf .dcl .rw{display:grid;grid-template-columns:4px 1fr auto;gap:var(--sp-2);align-items:center;min-height:24px;font-size:13px}.ecf .dcl .rw.rest{border-top:1px dashed var(--border)}

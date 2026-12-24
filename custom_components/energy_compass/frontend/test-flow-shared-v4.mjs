@@ -13,7 +13,7 @@ const V4_SUMS = {
   "flow-rule.js": "e3d88387a6030888919eb418256ded6142fcb0d717a83999b705044a4577a223",
   "flow-anim.js": "1aed2f3d697b248a58bed11f767fea42a9eae90f0519f7b831bb376289784d36",
   "flow-view.js": "cad335eeee440602c4978fe693abb929285556a00d2acd9fb85411f1bf4c18be",
-  "flow-view.css": "c8a8becde892b27d941f4ab748dd4eb327018b71fa2a30ac8ef3fff268934f09",
+  "flow-view.css": "0bc0d1c23313dacddf327543da1f2519b164a1ea13d49be50d6d3012c257d861",
   "flow-rule.cases.json": "2f74a8fb43c48974800b31002b31f41057e38d53c5eb68ea11f621a226e77028",
 };
 
