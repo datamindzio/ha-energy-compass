@@ -152,13 +152,22 @@ before(async () => {
 });
 
 after(async () => {
-  if (browser) {
+  if (browser && browser.exitCode === null && browser.signalCode === null) {
     const exited = new Promise((r) => browser.once("exit", r));
-    browser.kill();
+    // Browser.close lets Chrome stop its child processes too (kill() reaches only the main one); SIGKILL if it hangs
+    browser.stdio[3].on("error", () => {});
+    browser.stdio[3].write(`${JSON.stringify({ id: (nextId += 1), method: "Browser.close" })}\0`);
+    const timer = setTimeout(() => browser.kill("SIGKILL"), 10000);
     await exited;
+    clearTimeout(timer);
   }
   server.close();
-  if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  // a child process still writing into the profile must not fail the suite over a leftover temp directory
+  try {
+    if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (error) {
+    console.warn(`temp browser profile not removed: ${error.message}`);
+  }
 });
 
 // ---- measuring (runs in the page) -------------------------------------------------------------------------------------------------------------
