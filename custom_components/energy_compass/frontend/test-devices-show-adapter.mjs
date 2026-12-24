@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test } from "./s144-red.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -54,9 +54,9 @@ const S084 = [
   "S084_separate_not_in_home_sum_but_in_grid_sum",
 ];
 
-test("S085_c2_the_vendored_cases_file_is_flow_shared_v3_and_carries_the_S084_cases", () => {
+test("S085_c2_the_vendored_cases_file_is_flow_shared_v3_or_later_and_carries_the_S084_cases", () => {
   const file = CASES();
-  assert.equal(file.shared_version, 3, "flow-shared v3 vendored (make flow-export)");
+  assert.ok(file.shared_version >= 3, "flow-shared v3 or later vendored (make flow-export); the exact version is test-flow-shared-v4");
   const names = file.cases.map((c) => c.name).filter((n) => n.startsWith("S084_"));
   for (const want of S084) assert.ok(names.includes(want), `${want} is vendored`);
 });

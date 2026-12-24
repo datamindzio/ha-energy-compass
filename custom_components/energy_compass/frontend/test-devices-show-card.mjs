@@ -1,13 +1,13 @@
 // S-085 c2, c3, c4, c5 (docs/design/S-085.md §3.3, §3.4, §4, §8 D6 D7 D8 D9 D10 D11 D12 in the ems repo; S-084 §3.3 / §3.4): the CARD ELEMENT end to end —
-// fake `hass` in, the mounted shared view's DOM out (flow-shared v3 vendored by `make flow-export`; T-998). Seam (QA, from S-084 / S-085 specs):
+// fake `hass` in, the mounted shared view's DOM out (flow-shared vendored by `make flow-export`; T-998, v4 by S-144). Seam (QA, from S-084 / S-085 specs):
 //   a separate load is ONE element with `data-sep-node=<i>` (<i> = index in `devices` = the `<i>` of its `dev:<i>` ribbons): its node at >= 300 px, its row
 //   at < 300 px; it holds the name, the value (or „brak danych") and the icon after the value; it is never inside `[data-device-root]` (the home layer).
-//   Ribbons carry `data-from`, `data-to`, `data-w`; a home device is `dev:<i>` from home, Pozostałe is `rest`. The node mark is the leaf „niepełne”.
+//   Ribbons carry `data-from`, `data-to`, `data-w`; a home device is `dev:<i>` from home, Pozostałe is `rest`. Since S-143 the mark „niepełne” is only in the hidden list.
 //   Width reaches the card through ResizeObserver (`contentRect.width`): 280 = compact variant, 360 / 720 = diagram.
 // Real layout (no horizontal scroll, nothing overlapping at 280 / 360 / 720 px) cannot be measured in node: D13 / D14 are the designer's.
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test } from "./s144-red.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -91,7 +91,9 @@ const elements = (c, pred) => { const out = []; walk(c._host, (n) => { if (pred(
 const ribbon = (c, from, to) => elements(c, (a) => a["data-from"] === from && a["data-to"] === to).map((e) => Number(e.attrs["data-w"]));
 const toWatts = (c, to) => elements(c, (a) => a["data-to"] === to).map((e) => Number(e.attrs["data-w"]));
 const allText = (c) => { const out = leaves(c); walk(c._host, (n) => { for (const v of Object.values(n.attrs ?? {})) out.push(norm(v)); }); return out; };
-const marks = (c) => leaves(c).filter((l) => l === "niepełne").length;
+// S-143 / S-144: no box says „niepełne” any more; the hidden list for screen readers keeps it (S-143 c10)
+const marks = (c) => { let n = 0; walk(c._host, (x) => { if (x.tag === "dd") n += x.children.filter((k) => typeof k === "string" && /, niepełne$/.test(norm(k))).length; }); return n; };
+const boxMarks = (c) => { let n = 0; for (const box of elements(c, (a) => "data-node" in a || "data-device" in a || "data-device-root" in a || "data-sep-node" in a)) walk(box, (x) => { n += x.children.filter((k) => typeof k === "string" && norm(k).includes("niepełne")).length; }); return n; };
 
 
 const DEVICE_ROOT = (a) => "data-device-root" in a;
@@ -254,7 +256,8 @@ for (const dead of ["unavailable", "unknown"]) {
     assert.ok(l.includes("brak danych"), "„brak danych”");
     assert.ok(tokens(sepOf(c, 1)).includes("brak danych"), "in the EV's own node");
     assert.deepEqual(toWatts(c, "dev:1"), [], "no ribbon for the EV");
-    assert.equal(marks(c), 2, `„niepełne” on Z sieci and Do sieci only, Dom not marked (got ${marks(c)})`);
+    assert.equal(marks(c), 2, `the hidden list says „niepełne” for Z sieci and Do sieci only, not Dom (got ${marks(c)})`);
+    assert.equal(boxMarks(c), 0, "no node says „niepełne” (S-143 c6)");
     assert.equal(l.filter((x) => x === NOTE_GRID).length, 1, `the note, exactly once, in ${JSON.stringify(l)}`);
     assert.ok(!l.some((x) => x.startsWith("Dom i Sieć")), "not the Dom-and-Sieć note");
   });
@@ -279,7 +282,8 @@ test("S085_c4_D9_the_EV_osobno_coming_back_clears_the_marks_and_the_note", () =>
 
 test("S085_c4_D9_a_home_EV_without_data_is_still_the_S076_view_Dom_and_Sieć_marked", () => {
   const c = card([PC, EV(1, { show: "home" })], hassOf({ ...P1, devices: [1200, gone()] }));
-  assert.ok(marks(c) >= 3, `Dom, Z sieci and Do sieci marked (got ${marks(c)})`);
+  assert.ok(marks(c) >= 3, `the hidden list marks Dom, Z sieci and Do sieci (got ${marks(c)})`);
+  assert.equal(boxMarks(c), 0, "no node says „niepełne” (S-143 c6)");
   assert.ok(leaves(c).includes("Dom i Sieć nie obejmują: Ładowarka EV — brak danych."));
 });
 
