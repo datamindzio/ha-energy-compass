@@ -37,6 +37,7 @@ TARIFF_KEYS = (
     "enea_g12w",
     "energa_g12",
     "energa_g12w",
+    "energa_g12r",
     "stoen_g12",
     "stoen_g12w",
     "tauron_g13",
@@ -158,7 +159,7 @@ def test_revision_1_is_frozen():
 
 def test_revisions_are_append_only_and_immutable():
     assert sorted(sp.REVISIONS) == list(range(1, sp.SETUP_PROFILES_REVISION + 1))
-    assert sp.SETUP_PROFILES_REVISION == max(sp.REVISIONS) == 4
+    assert sp.SETUP_PROFILES_REVISION == max(sp.REVISIONS) == 5
     assert sp.CURRENT is sp.REVISIONS[sp.SETUP_PROFILES_REVISION]
 
     with pytest.raises(TypeError):
@@ -490,13 +491,13 @@ def test_selection_record():
             "inverter": "deye_hybrid",
         }
     ) == {
-        "revision": 4,
+        "revision": 5,
         "settlement": "pl_net_billing",
         "buy_tariff": "pge_g12",
         "inverter": "deye_hybrid",
     }
     assert sp.selection_record({}) == {
-        "revision": 4,
+        "revision": 5,
         "settlement": "generic",
         "buy_tariff": "generic",
         "inverter": "generic",
@@ -1315,8 +1316,8 @@ def test_raw_rce_gate_is_preset_or_source(preset, raw, expected):
 def test_buy_tariff_profiles_assign_nothing_and_name_a_catalog_key():
     from custom_components.energy_compass.sources.tariffs import CATALOG
 
-    assert len(sp.REVISIONS[4].axes["buy_tariff"]) == 1 + 13
-    for key, profile in sp.REVISIONS[4].axes["buy_tariff"].items():
+    assert len(sp.CURRENT.axes["buy_tariff"]) == 1 + len(CATALOG)
+    for key, profile in sp.CURRENT.axes["buy_tariff"].items():
         if key == "generic":
             assert profile.buy_tariff is None
             continue
@@ -1430,8 +1431,6 @@ def test_revision_3_is_frozen():
     assert rev3.raw_rce_presets == frozenset({"pse", "pse_solcast"})
     assert rev3.raw_rce_sources is True
     assert rev3.settled_sell_sources is True
-    assert sp.CURRENT is sp.REVISIONS[4]
-    assert sp.SETUP_PROFILES_REVISION == 4
 
 
 EXPECTED_REVISION_4_BUY_TARIFF = {
@@ -1477,9 +1476,30 @@ def test_revision_4_is_frozen():
     assert rev4.raw_rce_presets == frozenset({"pse", "pse_solcast"})
     assert rev4.raw_rce_sources is True
     assert rev4.settled_sell_sources is True
-    assert sp.CURRENT is rev4
-    assert sp.SETUP_PROFILES_REVISION == 4
     assert sp.REVISIONS[3].axes is sp.REVISIONS[2].axes
+
+
+def test_revision_5_adds_the_energa_g12r_buy_tariff():
+    rev4, rev5 = sp.REVISIONS[4], sp.REVISIONS[5]
+    labels4 = _buy_tariff_labels(rev4)
+    labels5 = _buy_tariff_labels(rev5)
+    expected = list(labels4)
+    expected.insert(expected.index("energa_g12w") + 1, "energa_g12r")
+    assert list(labels5) == expected
+    assert {k: v for k, v in labels5.items() if k in labels4} == labels4
+    assert labels5["energa_g12r"] == (
+        "energa_g12r",
+        "PLN",
+        "Energa-Operator G12r",
+        "Energa-Operator G12r",
+    )
+    assert rev5.axes["settlement"] is rev4.axes["settlement"]
+    assert rev5.axes["inverter"] is rev4.axes["inverter"]
+    assert rev5.raw_rce_presets == rev4.raw_rce_presets
+    assert rev5.raw_rce_sources is True
+    assert rev5.settled_sell_sources is True
+    assert sp.CURRENT is rev5
+    assert sp.SETUP_PROFILES_REVISION == 5
 
 
 def test_revisions_1_2_have_no_settled_semantics():

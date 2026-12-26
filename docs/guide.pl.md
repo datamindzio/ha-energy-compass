@@ -94,7 +94,7 @@ kreator; nic nie jest zapisywane przed jego ostatnim krokiem.
    PV może też korzystać z [prognozy PV z panelu Energia](#prognoza-pv-z-panelu-energia).
 3. **Menu główne.** Przejdź przez potrzebne grupy; każdą możesz później otworzyć ponownie w
    **Konfiguruj**.
-   - **Taryfy → Źródło ceny zakupu** — cena zakupu. Dla polskich G11/G12/G12w/G13 wybierz **Taryfa OSD**,
+   - **Taryfy → Źródło ceny zakupu** — cena zakupu. Dla polskich G11/G12/G12w/G12r/G13 wybierz **Taryfa OSD**,
      która nie wymaga YAML: wskaż operatora i grupę, a następnie ofertę sprzedawcy (albo *Tylko
      dystrybucja*, albo *Stawki wpiszę sam*), by wypełnić stawki w **Taryfy → Stałe stawki i
      przeliczenia**, gdzie każdą wartość można zmienić. Strefy, zegar, święta i wypełnione stawki opisują
@@ -270,7 +270,7 @@ ją włączyć.
 Trzy osie na pierwszym formularzu (**Użytkownik**), **Rozliczenie prosumenckie**, **Polska taryfa
 dystrybucyjna** (`buy_tariff`) i **Falownik**, jednorazowo wypełniają edytowalne strojenie nowej
 instalacji. Każda oś jest wybierana raz; wszystkie domyślnie mają wartość **Ogólne** lub **Brak**
-(brak przypisań), a wybór profilu od razu stosuje jego przypisania do wersji roboczej. To wersja 4
+(brak przypisań), a wybór profilu od razu stosuje jego przypisania do wersji roboczej. To wersja 5
 profili startowych; wpis utworzony we wcześniejszej wersji zachowuje swój zapis i nigdy nie jest
 ponownie wyliczany. Wartości przypięte poniżej (0,20, 0,60, 0,13) zostały zmierzone lub wyznaczone
 na jednej instalacji — taryfa zakupu G12, sprzedaż RCE w net-billingu i bateria LFP Deye — i są
@@ -305,6 +305,7 @@ przepływu, nie część profilu.
 | `enea_g12w` | PLN | harmonogram G12w | Enea Operator |
 | `energa_g12` | PLN | harmonogram G12 | Energa-Operator |
 | `energa_g12w` | PLN | harmonogram G12w | Energa-Operator |
+| `energa_g12r` | PLN | harmonogram G12r | Energa-Operator |
 | `stoen_g12` | PLN | harmonogram G12 | Stoen Operator |
 | `stoen_g12w` | PLN | harmonogram G12w | Stoen Operator |
 | `tauron_g13` | PLN | harmonogram G13 (trzy strefy) | Tauron Dystrybucja |
@@ -404,14 +405,15 @@ konfiguracji (`setup_profiles`) i trafia do diagnostyki.
 
 ### Wbudowane taryfy OSD
 
-Dla polskiego gospodarstwa **Taryfy → Źródło ceny zakupu → Taryfa OSD (G11/G12/G12w/G13)** zastępuje YAML
+Dla polskiego gospodarstwa **Taryfy → Źródło ceny zakupu → Taryfa OSD (G11/G12/G12w/G12r/G13)** zastępuje YAML
 pomocnika taryfy (jego [przykład YAML](tariff-helper.md) zostaje rozwiązaniem zapasowym). Wybierz
-jedną z trzynastu pozycji katalogu; strefy pochodzą z taryfy dystrybutora na 2026 rok (Enea G13active ma też godziny na 2027 rok,
-obowiązujące od 1 stycznia 2027; pozostałe godziny stref są w taryfach na 2027 rok takie same). Stawki można
+jedną z czternastu pozycji katalogu; strefy pochodzą z taryfy dystrybutora na 2026 rok (Enea G13active ma też godziny na 2027 rok,
+obowiązujące od 1 stycznia 2027; pozostałe godziny stref są w taryfach na 2027 rok takie same).
+Energa-Operator G12r pochodzi z taryfy na 2027 rok, a jej godziny obowiązują dla każdej daty w planie. Stawki można
 [wypełnić](#wypełnione-stawki) z wbudowanych taryf operatorów i ofert sprzedawców na 2027 rok albo
 wpisać: **Taryfy → Stałe stawki i przeliczenia** zawiera *Cena zakupu* (G11 albo stawka szczytowa),
 *Cena zakupu w strefie pośredniej (taryfa OSD G13)* (tylko G13) i *Cena zakupu poza szczytem*
-(G12/G12w/G13). Każda stawka używana przez taryfę musi być większa od zera, inaczej obliczenie
+(G12/G12w/G12r/G13). Każda stawka używana przez taryfę musi być większa od zera, inaczej obliczenie
 kończy się błędem z komunikatem wskazującym te pola. Cena slotu to `stawka × mnożnik ×
 współczynnik VAT + dodatek`, tak jak dla stałej stawki. Harmonogram nie wymaga encji i nie ogranicza
 horyzontu planowania. Wymaga waluty PLN.
@@ -427,6 +429,7 @@ horyzontu planowania. Wymaga waluty PLN.
 | `enea_g12w` | Enea Operator, G12w | 21–6 | cała doba | to samo |
 | `energa_g12` | Energa-Operator, G12 | 13–15 i 22–6 | jak dni robocze | wyciąg z taryfy 2026 §3.2.5/3.2.6 |
 | `energa_g12w` | Energa-Operator, G12w | 13–15 i 22–6 | cała doba | to samo |
+| `energa_g12r` | Energa-Operator, G12r | 13–16 i 22–7 | jak dni robocze | taryfa 2027, DRE.WPR.4211.3.2026.JSz |
 | `stoen_g12` | Stoen Operator, G12 | 13–15 i 22–6 | jak dni robocze | taryfa 2026 §2.2.5/2.2.6/2.2.11 |
 | `stoen_g12w` | Stoen Operator, G12w | tylko 22–6 | cała doba | to samo |
 | `tauron_g13` | Tauron Dystrybucja, G13 | trzy strefy, zob. niżej | cała doba | taryfa 2026 §2.2.6/2.2.7/2.2.9 |

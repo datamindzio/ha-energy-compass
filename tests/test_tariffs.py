@@ -22,12 +22,14 @@ KEYS = (
     "enea_g12w",
     "energa_g12",
     "energa_g12w",
+    "energa_g12r",
     "stoen_g12",
     "stoen_g12w",
     "tauron_g13",
     "enea_g13active",
 )
-EXISTING_KEYS = KEYS[:11]
+# The keys that existed before the three-band tariffs; their 2026 rows are frozen.
+EXISTING_KEYS = tuple(k for k in KEYS[:12] if k != "energa_g12r")
 
 # key -> (weekday off-peak hours in the winter season, in the summer season)
 EXPECTED = {
@@ -69,7 +71,7 @@ def winter(key="pge_g12", **params):
 
 
 def test_catalog_keys_and_order():
-    assert len(t.CATALOG) == 13
+    assert len(t.CATALOG) == 14
     assert tuple(t.CATALOG) == KEYS
     assert KEYS[-2:] == ("tauron_g13", "enea_g13active")
 
@@ -85,6 +87,21 @@ def test_catalog_golden(key):
     elif key != "g11":
         assert hours(key, SATURDAY) == cold
         assert hours(key, HOLIDAY) == cold
+
+
+@pytest.mark.parametrize("day", [WINTER_WEEKDAY, SUMMER_WEEKDAY, SATURDAY, HOLIDAY])
+def test_energa_g12r_has_two_off_peak_windows_every_day(day):
+    assert hours("energa_g12r", day) == {22, 23, 0, 1, 2, 3, 4, 5, 6, 13, 14, 15}
+
+
+def test_energa_g12r_bands_and_labels():
+    assert t.tariff_bands("energa_g12r") == ("peak", "off_peak")
+    assert t.CATALOG["energa_g12r"].group == "G12r"
+    assert t.CATALOG["energa_g12r"].labels["pl"] == "Energa-Operator G12r"
+    assert (
+        t.clock_text(winter("energa_g12r"), WARSAW)
+        == "winter time all year (CET, UTC+1), old meter"
+    )
 
 
 def test_pge_season_edge_on_tariff_clock():

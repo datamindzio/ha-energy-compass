@@ -125,6 +125,16 @@ def test_enea_g13active_2027_network_rates():
     }
 
 
+def test_energa_g12r_2027_rates():
+    # Energa 0.6667 / 0.3017 + excise 0.005; network 0.3574 / 0.0866 + 0.04561.
+    assert net_rates("energa_g12r", "energa", "energa-ure-2027") == {
+        "buy_rate": 0.6717,
+        "buy_off_peak_rate": 0.3067,
+        "buy_distribution_rate": 0.40301,
+        "buy_distribution_off_peak_rate": 0.13221,
+    }
+
+
 def test_pge_g11_2027_rates():
     # PGE 0.4982 + excise 0.005; network 0.3375 + 0.04561.
     assert net_rates("g11", "pge", "pge-ure-2027") == {

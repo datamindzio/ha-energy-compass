@@ -1315,6 +1315,89 @@
               }
             ]
           }
+        },
+        "G12r": {
+          "catalog": "energa_g12r",
+          "bands": {
+            "peak": "peak",
+            "off_peak": "offpeak"
+          },
+          "zones": [
+            {
+              "id": "peak",
+              "label": "strefa szczytowa",
+              "rules": [
+                {
+                  "days": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ],
+                  "hours": [
+                    [
+                      7,
+                      13
+                    ],
+                    [
+                      16,
+                      22
+                    ]
+                  ],
+                  "holidays": true
+                }
+              ]
+            },
+            {
+              "id": "offpeak",
+              "label": "strefa pozaszczytowa",
+              "default": true
+            }
+          ],
+          "charges": {
+            "variablePerKWh": {
+              "peak": 0.3574,
+              "offpeak": 0.0866
+            },
+            "qualityPerKWh": 0.0358,
+            "ozePerKWh": 0.0064,
+            "cogenerationPerKWh": 0.00341,
+            "fixedPerMonth": {
+              "onePhase": 15.05,
+              "threePhase": 20.87
+            },
+            "transitionalPerMonth": [
+              {
+                "maxKWh": null,
+                "pln": 0
+              }
+            ],
+            "subscriptionPerMonth": {
+              "1": 0,
+              "2": 0
+            },
+            "capacityPerMonth": [
+              {
+                "maxKWh": 499,
+                "pln": 4.29
+              },
+              {
+                "maxKWh": 1200,
+                "pln": 10.31
+              },
+              {
+                "maxKWh": 2800,
+                "pln": 17.18
+              },
+              {
+                "maxKWh": null,
+                "pln": 24.05
+              }
+            ]
+          }
         }
       }
     },
@@ -1591,6 +1674,10 @@
         "G12w": {
           "peak": 0.6057,
           "offpeak": 0.394
+        },
+        "G12r": {
+          "peak": 0.6667,
+          "offpeak": 0.3017
         }
       },
       "tradeFeePerMonth": 5.32,

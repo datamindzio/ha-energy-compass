@@ -243,8 +243,37 @@ _REVISION_4 = ProfileRevision(
     settled_sell_sources=True,
 )
 
+
+def _insert_after(
+    profiles: Mapping[str, SetupProfile], after: str, key: str, profile: SetupProfile
+) -> Mapping[str, SetupProfile]:
+    items = list(profiles.items())
+    items.insert(list(profiles).index(after) + 1, (key, profile))
+    return MappingProxyType(dict(items))
+
+
+_REVISION_5 = ProfileRevision(
+    axes=MappingProxyType(
+        {
+            "settlement": _REVISION_4.axes["settlement"],
+            "buy_tariff": _insert_after(
+                _REVISION_4.axes["buy_tariff"],
+                "energa_g12w",
+                "energa_g12r",
+                _tariff_profile(
+                    "energa_g12r", "Energa-Operator G12r", "Energa-Operator G12r"
+                ),
+            ),
+            "inverter": _REVISION_4.axes["inverter"],
+        }
+    ),
+    raw_rce_presets=_REVISION_4.raw_rce_presets,
+    raw_rce_sources=True,
+    settled_sell_sources=True,
+)
+
 REVISIONS: Mapping[int, ProfileRevision] = MappingProxyType(
-    {1: _REVISION_1, 2: _REVISION_2, 3: _REVISION_3, 4: _REVISION_4}
+    {1: _REVISION_1, 2: _REVISION_2, 3: _REVISION_3, 4: _REVISION_4, 5: _REVISION_5}
 )
 SETUP_PROFILES_REVISION: int = max(REVISIONS)
 CURRENT: ProfileRevision = REVISIONS[SETUP_PROFILES_REVISION]

@@ -46,7 +46,7 @@ class Window:
 
 @dataclass(frozen=True)
 class TariffSpec:
-    group: Literal["G11", "G12", "G12w", "G13", "G13active"]
+    group: Literal["G11", "G12", "G12w", "G12r", "G13", "G13active"]
     operator: str | None
     windows: tuple[Window, ...]
     free_days: bool
@@ -182,7 +182,7 @@ def _labels(operator: str | None, group: str) -> Mapping[str, str]:
 
 
 def _spec_row(
-    group: Literal["G11", "G12", "G12w", "G13", "G13active"],
+    group: Literal["G11", "G12", "G12w", "G12r", "G13", "G13active"],
     operator: str | None,
     windows: tuple[Window, ...],
     reference: str,
@@ -218,6 +218,9 @@ _PGE_REF = "PGE Dystrybucja tariff 2026 §2.2.6/2.2.8/2.2.11"
 _TAURON_REF = "Tauron Dystrybucja tariff 2026 §2.2.6/2.2.7/2.2.9"
 _ENEA_REF = "Enea Operator tariff extract 2026 §2.2.5/2.2.7/2.2.12"
 _ENERGA_REF = "Energa-Operator tariff extract 2026 §3.2.5/3.2.6"
+_ENERGA_G12R_REF = "Energa-Operator tariff 2027, DRE.WPR.4211.3.2026.JSz"
+# The same hours every day of the year, weekends and holidays included.
+_ENERGA_G12R_WINDOWS = (Window(22, 7), Window(13, 16))
 _STOEN_REF = "Stoen Operator tariff 2026 §2.2.5/2.2.6/2.2.11"
 # Enea changes the hours of G13active only; its free days start on the same day.
 _ENEA_G13ACTIVE_CHANGE = date(2027, 1, 1)
@@ -300,6 +303,13 @@ CATALOG: Mapping[str, TariffSpec] = MappingProxyType(
             "Energa-Operator",
             (_NIGHT, _AFTERNOON),
             _ENERGA_REF,
+            winter_clause=False,
+        ),
+        "energa_g12r": _spec_row(
+            "G12r",
+            "Energa-Operator",
+            _ENERGA_G12R_WINDOWS,
+            _ENERGA_G12R_REF,
             winter_clause=False,
         ),
         "stoen_g12": _spec_row(
