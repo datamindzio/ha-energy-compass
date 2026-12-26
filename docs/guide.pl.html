@@ -228,7 +228,7 @@ kreator; nic nie jest zapisywane przed jego ostatnim krokiem.</p>
    PV może też korzystać z <a href="#prognoza-pv-z-panelu-energia">prognozy PV z panelu Energia</a>.</li>
 <li><strong>Menu główne.</strong> Przejdź przez potrzebne grupy; każdą możesz później otworzyć ponownie w
    <strong>Konfiguruj</strong>.
-   - <strong>Taryfy → Źródło ceny zakupu</strong> — cena zakupu. Dla polskich G11/G12/G12w/G13 wybierz <strong>Taryfa OSD</strong>,
+   - <strong>Taryfy → Źródło ceny zakupu</strong> — cena zakupu. Dla polskich G11/G12/G12w/G12r/G13 wybierz <strong>Taryfa OSD</strong>,
      która nie wymaga YAML: wskaż operatora i grupę, a następnie ofertę sprzedawcy (albo <em>Tylko
      dystrybucja</em>, albo <em>Stawki wpiszę sam</em>), by wypełnić stawki w <strong>Taryfy → Stałe stawki i
      przeliczenia</strong>, gdzie każdą wartość można zmienić. Strefy, zegar, święta i wypełnione stawki opisują
@@ -394,7 +394,7 @@ ją włączyć.</p>
 <p>Trzy osie na pierwszym formularzu (<strong>Użytkownik</strong>), <strong>Rozliczenie prosumenckie</strong>, <strong>Polska taryfa
 dystrybucyjna</strong> (<code>buy_tariff</code>) i <strong>Falownik</strong>, jednorazowo wypełniają edytowalne strojenie nowej
 instalacji. Każda oś jest wybierana raz; wszystkie domyślnie mają wartość <strong>Ogólne</strong> lub <strong>Brak</strong>
-(brak przypisań), a wybór profilu od razu stosuje jego przypisania do wersji roboczej. To wersja 4
+(brak przypisań), a wybór profilu od razu stosuje jego przypisania do wersji roboczej. To wersja 5
 profili startowych; wpis utworzony we wcześniejszej wersji zachowuje swój zapis i nigdy nie jest
 ponownie wyliczany. Wartości przypięte poniżej (0,20, 0,60, 0,13) zostały zmierzone lub wyznaczone
 na jednej instalacji — taryfa zakupu G12, sprzedaż RCE w net-billingu i bateria LFP Deye — i są
@@ -511,6 +511,12 @@ przepływu, nie część profilu.</p>
 <td><code>energa_g12w</code></td>
 <td>PLN</td>
 <td>harmonogram G12w</td>
+<td>Energa-Operator</td>
+</tr>
+<tr>
+<td><code>energa_g12r</code></td>
+<td>PLN</td>
+<td>harmonogram G12r</td>
 <td>Energa-Operator</td>
 </tr>
 <tr>
@@ -638,14 +644,15 @@ lub Eksport energii z baterii (tylko po angielsku):</p>
 <p>Wybór, razem z wersją profili startowych, która go wyliczyła, jest zapisywany we wpisie
 konfiguracji (<code>setup_profiles</code>) i trafia do diagnostyki.</p>
 <h3 id="wbudowane-taryfy-osd">Wbudowane taryfy OSD</h3>
-<p>Dla polskiego gospodarstwa <strong>Taryfy → Źródło ceny zakupu → Taryfa OSD (G11/G12/G12w/G13)</strong> zastępuje YAML
+<p>Dla polskiego gospodarstwa <strong>Taryfy → Źródło ceny zakupu → Taryfa OSD (G11/G12/G12w/G12r/G13)</strong> zastępuje YAML
 pomocnika taryfy (jego <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/tariff-helper.md">przykład YAML</a> zostaje rozwiązaniem zapasowym). Wybierz
-jedną z trzynastu pozycji katalogu; strefy pochodzą z taryfy dystrybutora na 2026 rok (Enea G13active ma też godziny na 2027 rok,
-obowiązujące od 1 stycznia 2027; pozostałe godziny stref są w taryfach na 2027 rok takie same). Stawki można
+jedną z czternastu pozycji katalogu; strefy pochodzą z taryfy dystrybutora na 2026 rok (Enea G13active ma też godziny na 2027 rok,
+obowiązujące od 1 stycznia 2027; pozostałe godziny stref są w taryfach na 2027 rok takie same).
+Energa-Operator G12r pochodzi z taryfy na 2027 rok, a jej godziny obowiązują dla każdej daty w planie. Stawki można
 <a href="#wypełnione-stawki">wypełnić</a> z wbudowanych taryf operatorów i ofert sprzedawców na 2027 rok albo
 wpisać: <strong>Taryfy → Stałe stawki i przeliczenia</strong> zawiera <em>Cena zakupu</em> (G11 albo stawka szczytowa),
 <em>Cena zakupu w strefie pośredniej (taryfa OSD G13)</em> (tylko G13) i <em>Cena zakupu poza szczytem</em>
-(G12/G12w/G13). Każda stawka używana przez taryfę musi być większa od zera, inaczej obliczenie
+(G12/G12w/G12r/G13). Każda stawka używana przez taryfę musi być większa od zera, inaczej obliczenie
 kończy się błędem z komunikatem wskazującym te pola. Cena slotu to <code>stawka × mnożnik ×
 współczynnik VAT + dodatek</code>, tak jak dla stałej stawki. Harmonogram nie wymaga encji i nie ogranicza
 horyzontu planowania. Wymaga waluty PLN.</p>
@@ -722,6 +729,13 @@ horyzontu planowania. Wymaga waluty PLN.</p>
 <td>13–15 i 22–6</td>
 <td>cała doba</td>
 <td>to samo</td>
+</tr>
+<tr>
+<td><code>energa_g12r</code></td>
+<td>Energa-Operator, G12r</td>
+<td>13–16 i 22–7</td>
+<td>jak dni robocze</td>
+<td>taryfa 2027, DRE.WPR.4211.3.2026.JSz</td>
 </tr>
 <tr>
 <td><code>stoen_g12</code></td>

@@ -95,7 +95,7 @@ nothing is saved until its last step.
    [Detected sources](#detected-sources-new-installations); PV can also use the
    [Energy dashboard solar forecast](#energy-dashboard-solar-forecast).
 3. **Main menu.** Work through the groups you need; each can be revisited later in **Configure**.
-   - **Tariffs → Buy source** for the buy price. For Polish G11/G12/G12w/G13 choose **Polish tariff
+   - **Tariffs → Buy source** for the buy price. For Polish G11/G12/G12w/G12r/G13 choose **Polish tariff
      schedule**, which needs no YAML: pick the operator and group, then a seller offer (or *distribution
      only*, or *Enter the rates myself*) to pre-fill the rates in **Tariffs → Fixed rates and
      transformations**, where every value stays editable. Zones, clock, holidays and the pre-filled
@@ -263,7 +263,7 @@ reproduced on the household's own recorder with the command above; set 5 to turn
 Three axes on the first (**User**) setup form, **Prosumer settlement**, **Polish distribution
 tariff** (`buy_tariff`) and **Inverter**, pre-fill editable tuning for a brand-new installation.
 Each axis is chosen once; all default to **Generic** or **None** (no assignments), and picking a
-profile applies its assignments to the draft immediately. This is revision 4 of the setup profiles;
+profile applies its assignments to the draft immediately. This is revision 5 of the setup profiles;
 an entry created under an earlier revision keeps its record and is never re-resolved. The
 pinned values below (0.20, 0.60, 0.13) were measured or backtested on one site — a G12 buy tariff,
 net-billing RCE sell and a Deye LFP battery — and are a starting point, not a universal default.
@@ -296,6 +296,7 @@ Tariffs → Values."; picking the offer is a separate step in the flow, not part
 | `enea_g12w` | PLN | schedule G12w | Enea Operator |
 | `energa_g12` | PLN | schedule G12 | Energa-Operator |
 | `energa_g12w` | PLN | schedule G12w | Energa-Operator |
+| `energa_g12r` | PLN | schedule G12r | Energa-Operator |
 | `stoen_g12` | PLN | schedule G12 | Stoen Operator |
 | `stoen_g12w` | PLN | schedule G12w | Stoen Operator |
 | `tauron_g13` | PLN | schedule G13 (three zones) | Tauron Dystrybucja |
@@ -390,14 +391,15 @@ entry (`setup_profiles`) and included in diagnostics.
 
 ### Built-in Polish tariffs
 
-For a Polish household, **Tariffs → Buy source → Polish tariff schedule (G11/G12/G12w/G13)** replaces the
-tariff helper YAML (the [YAML example](tariff-helper.md) stays the fallback). Pick one of thirteen
+For a Polish household, **Tariffs → Buy source → Polish tariff schedule (G11/G12/G12w/G12r/G13)** replaces the
+tariff helper YAML (the [YAML example](tariff-helper.md) stays the fallback). Pick one of fourteen
 catalog entries; the zones come from the distributor's 2026 tariff (Enea G13active also carries the
 2027 hours, which apply from 1 January 2027; the other zone hours are the same in the 2027 tariffs).
+Energa-Operator G12r is taken from the 2027 tariff, and its hours apply to every date in the plan.
 The rates can be
 [pre-filled](#pre-filled-rates) from the bundled 2027 operator tariffs and seller offers, or typed:
 **Tariffs → Fixed rates and transformations** holds *Buy rate* (G11, or the peak rate), *Mid-peak buy
-rate* (G13 only) and *Off-peak buy rate* (G12/G12w/G13). Every rate the tariff uses must be above zero
+rate* (G13 only) and *Off-peak buy rate* (G12/G12w/G12r/G13). Every rate the tariff uses must be above zero
 or the calculation fails closed with a message naming those fields. The price of a slot is
 `rate × multiplier × VAT factor + addition`, as for a fixed rate. The schedule needs no entity and
 does not limit the planning horizon. It requires currency PLN.
@@ -413,6 +415,7 @@ does not limit the planning horizon. It requires currency PLN.
 | `enea_g12w` | Enea Operator, G12w | 21–6 | all day | same |
 | `energa_g12` | Energa-Operator, G12 | 13–15 and 22–6 | as weekdays | tariff extract 2026 §3.2.5/3.2.6 |
 | `energa_g12w` | Energa-Operator, G12w | 13–15 and 22–6 | all day | same |
+| `energa_g12r` | Energa-Operator, G12r | 13–16 and 22–7 | as weekdays | tariff 2027, DRE.WPR.4211.3.2026.JSz |
 | `stoen_g12` | Stoen Operator, G12 | 13–15 and 22–6 | as weekdays | tariff 2026 §2.2.5/2.2.6/2.2.11 |
 | `stoen_g12w` | Stoen Operator, G12w | 22–6 only | all day | same |
 | `tauron_g13` | Tauron Dystrybucja, G13 | three zones, see below | all day | tariff 2026 §2.2.6/2.2.7/2.2.9 |

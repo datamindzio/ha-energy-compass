@@ -375,10 +375,12 @@ async def test_reverse_mapping_defaults_and_inventory_label(
     en = dict(source_inventory(config, None, "en"))
     labels = {ref.role: label for ref, label in en.items()}
     assert labels["buy"] == (
-        "Buy · Polish tariff schedule (G11/G12/G12w/G13) · PGE Dystrybucja G12"
+        "Buy · Polish tariff schedule (G11/G12/G12w/G12r/G13) · PGE Dystrybucja G12"
     )
     pl = {ref.role: label for ref, label in source_inventory(config, None, "pl")}
-    assert pl["buy"] == "Zakup · Taryfa OSD (G11/G12/G12w/G13) · PGE Dystrybucja G12"
+    assert (
+        pl["buy"] == "Zakup · Taryfa OSD (G11/G12/G12w/G12r/G13) · PGE Dystrybucja G12"
+    )
 
 
 async def test_source_edit_on_schedule_buy_opens_the_schedule_step(
@@ -493,9 +495,9 @@ def test_new_steps_and_rate_labels_exist_in_every_translation_file(file):
             assert data[key]
         assert "buy_energy_rate" not in data
         assert data["buy_off_peak_rate"] == (
-            "Off-peak buy rate (G12/G12w tariff schedule)"
+            "Off-peak buy rate (G12/G12w/G12r/G13 tariff schedule)"
             if english
-            else "Cena zakupu poza szczytem (taryfa OSD G12/G12w/G13)"
+            else "Cena zakupu poza szczytem (taryfa OSD G12/G12w/G12r/G13)"
         )
         assert data["buy_mid_peak_rate"] == (
             "Mid-peak buy rate (G13 tariffs)"
@@ -797,9 +799,11 @@ def test_source_list_g13_labels_en_pl():
     ).to_dict()
     en = {ref.role: label for ref, label in source_inventory(config, None, "en")}
     pl = {ref.role: label for ref, label in source_inventory(config, None, "pl")}
-    assert en["buy"].startswith("Buy · Polish tariff schedule (G11/G12/G12w/G13) · ")
+    assert en["buy"].startswith(
+        "Buy · Polish tariff schedule (G11/G12/G12w/G12r/G13) · "
+    )
     assert "peak 0.3, mid-peak 0.2, off-peak 0.1 PLN/kWh" in en["buy"]
-    assert pl["buy"].startswith("Zakup · Taryfa OSD (G11/G12/G12w/G13) · ")
+    assert pl["buy"].startswith("Zakup · Taryfa OSD (G11/G12/G12w/G12r/G13) · ")
     assert "szczyt 0.3, strefa pośrednia 0.2, poza szczytem 0.1 PLN/kWh" in pl["buy"]
 
 

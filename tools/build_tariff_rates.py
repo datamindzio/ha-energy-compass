@@ -34,6 +34,7 @@ ZONE_BANDS: dict[str, dict[str, str]] = {
     "G11": {"peak": "all"},
     "G12": {"peak": "day", "off_peak": "night"},
     "G12w": {"peak": "peak", "off_peak": "offpeak"},
+    "G12r": {"peak": "peak", "off_peak": "offpeak"},
     "G13": {"peak": "afternoon", "mid_peak": "morning", "off_peak": "offpeak"},
     "G13active": {
         "peak": "restricted",
@@ -44,7 +45,7 @@ ZONE_BANDS: dict[str, dict[str, str]] = {
 OFFER_KINDS = ("ure", "fixed")
 # Source groups the integration has no catalog entry for: left out, with their prices.
 # Any other unmapped group stops the build.
-SKIPPED_GROUPS = frozenset({"G12r"})
+SKIPPED_GROUPS: frozenset[str] = frozenset()
 
 
 class BuildError(Exception):
