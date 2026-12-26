@@ -407,8 +407,8 @@ konfiguracji (`setup_profiles`) i trafia do diagnostyki.
 Dla polskiego gospodarstwa **Taryfy → Źródło ceny zakupu → Taryfa OSD (G11/G12/G12w/G13)** zastępuje YAML
 pomocnika taryfy (jego [przykład YAML](tariff-helper.md) zostaje rozwiązaniem zapasowym). Wybierz
 jedną z trzynastu pozycji katalogu; strefy pochodzą z taryfy dystrybutora na 2026 rok (Enea G13active ma też godziny na 2027 rok,
-obowiązujące od 1 stycznia 2027). Stawki można
-[wypełnić](#wypełnione-stawki) z wbudowanych taryf operatorów i ofert sprzedawców na 2026 rok albo
+obowiązujące od 1 stycznia 2027; pozostałe godziny stref są w taryfach na 2027 rok takie same). Stawki można
+[wypełnić](#wypełnione-stawki) z wbudowanych taryf operatorów i ofert sprzedawców na 2027 rok albo
 wpisać: **Taryfy → Stałe stawki i przeliczenia** zawiera *Cena zakupu* (G11 albo stawka szczytowa),
 *Cena zakupu w strefie pośredniej (taryfa OSD G13)* (tylko G13) i *Cena zakupu poza szczytem*
 (G12/G12w/G13). Każda stawka używana przez taryfę musi być większa od zera, inaczej obliczenie
@@ -501,8 +501,12 @@ potem mnożnik 1,23; w Konfiguruj i Rekonfiguruj ustaw mnożnik sprzedaży samod
 #### Wypełnione stawki
 
 Zamiast wpisywać każdą stawkę, pozwól integracji wyliczyć ją z wbudowanych taryf operatorów i ofert
-sprzedawców na 2026 rok (`custom_components/energy_compass/sources/tariff_rates.json`, odświeżane przez
-opiekuna raz w roku; plik jest czytany raz przy starcie, więc przepływ nie wymaga sieci). Ścieżka:
+sprzedawców na 2027 rok (`custom_components/energy_compass/sources/tariff_rates.json`, odświeżane przez
+opiekuna raz w roku; plik jest czytany raz przy starcie, więc przepływ nie wymaga sieci). Taryfy
+operatorów obowiązują od 1 stycznia 2027, a stawka wypełniona przed tą datą to już stawka z 2027 roku.
+Taryfa sprzedawcy z urzędu (URE) jest z 2027 roku dla PGE, Tauronu i Energi; dla Enei i Stoen (E.ON)
+to nadal taryfa z 2026 roku (rok jest w jej nazwie), więc porównaj ją z rachunkiem. Te dane nie mają
+żadnej oferty o stałej cenie. Ścieżka:
 **Taryfy → Źródło ceny zakupu → Taryfa OSD**, w nowym wpisie, w Konfiguruj i w Rekonfiguruj:
 
 1. **Taryfa.** Wybierz pozycję katalogu (a dla Enea G12/G12w godziny) jak dotąd.
@@ -517,7 +521,8 @@ opiekuna raz w roku; plik jest czytany raz przy starcie, więc przepływ nie wym
    *Okres rozliczeniowy* (co miesiąc albo co 2, 3, 6 lub 12 miesięcy, zgodnie z publikacją operatora) i
    *Przedział rocznego zużycia* (do 500 kWh/rok … powyżej 2800 kWh/rok), który wybiera opłatę mocową i
    przejściową. Domyślnie zapisany wybór, a w przeciwnym razie jedna faza, rozliczenie co miesiąc i
-   przedział do 2800 kWh/rok.
+   przedział do 2800 kWh/rok. Taryfy operatorów na 2027 rok nie mają opłaty abonamentowej, więc okres
+   rozliczeniowy nie zmienia wyniku.
 5. **Stałe stawki i przeliczenia** otwiera się z wyliczonymi wartościami i wierszem wskazującym ich
    źródło; każdą wartość można zmienić, a nic nie jest później nadpisywane.
 
@@ -561,7 +566,8 @@ taryfy operatora, „newer rates are bundled (tariff 2027): pick the offer again
 source”. Krok oferty ostrzega podobnie po końcu ważności wbudowanej taryfy (po polsku: „Uwaga:
 wbudowana taryfa 2026 skończyła się 2026-12-31; stawki są nieaktualne.”). Wbudowane stawki to jedna
 migawka na rok (nowe decyzje URE ukazują się co grudzień, a większość ofert kończy się 31 grudnia):
-następne wydanie przynosi kolejną, a zapisane wartości nigdy nie zmieniają się same.
+następne wydanie przynosi kolejną, a zapisane wartości nigdy nie zmieniają się same. Ofertę, której
+nowe dane już nie mają, Podgląd nazywa jej zapisanym identyfikatorem (np. `pge-ure-2026`).
 
 **Powrót do starszej wersji.** Starsza wersja ignoruje dwa ustawienia strefy pośredniej i zapisane
 pochodzenie, a klucz G13 zgłasza „unknown tariff; reconfigure the buy source” i kończy się

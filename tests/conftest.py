@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from math import sqrt
+from pathlib import Path
 
 import pytest
 from controller_support import controller_site  # noqa: F401
@@ -10,6 +11,18 @@ from custom_components.energy_compass.engine.models import (
     SiteLimits,
     Slot,
 )
+from custom_components.energy_compass.sources import rates
+
+# The bundled rates are refreshed every year; tests of the prefill behaviour read this
+# frozen copy so a refresh does not rewrite their literals.
+SNAPSHOT_2026 = rates.load_snapshot(
+    Path(__file__).parent / "fixtures" / "tariff_rates_2026.json"
+)
+
+
+@pytest.fixture
+def snapshot_2026(monkeypatch):
+    monkeypatch.setattr(rates, "SNAPSHOT", SNAPSHOT_2026)
 
 
 @pytest.fixture

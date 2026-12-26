@@ -42,6 +42,9 @@ ZONE_BANDS: dict[str, dict[str, str]] = {
     },
 }
 OFFER_KINDS = ("ure", "fixed")
+# Source groups the integration has no catalog entry for: left out, with their prices.
+# Any other unmapped group stops the build.
+SKIPPED_GROUPS = frozenset({"G12r"})
 
 
 class BuildError(Exception):
@@ -90,7 +93,9 @@ def _operator(path: Path) -> tuple[int, str, dict[str, Any]]:
             f"{operator_id}: zoneClock {source['zoneClock']!r} is not standard"
         )
     groups = {
-        name: _group(operator_id, name, body) for name, body in source["groups"].items()
+        name: _group(operator_id, name, body)
+        for name, body in source["groups"].items()
+        if name not in SKIPPED_GROUPS
     }
     return (
         source["order"],
@@ -115,7 +120,9 @@ def _offer(source: dict[str, Any]) -> dict[str, Any]:
         "kind": source["kind"],
         "osdScope": source["osdScope"],
         "groups": {
-            group: body["energyPricePerKWh"] for group, body in source["groups"].items()
+            group: body["energyPricePerKWh"]
+            for group, body in source["groups"].items()
+            if group not in SKIPPED_GROUPS
         },
         "tradeFeePerMonth": source["tradeFeePerMonth"],
         "termMonths": source["contract"].get("termMonths"),

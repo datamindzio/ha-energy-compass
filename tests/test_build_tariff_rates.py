@@ -139,6 +139,31 @@ def test_skips_dynamic_offers(source, tmp_path):
     assert {offer["kind"] for offer in data["offers"].values()} == {"ure", "fixed"}
 
 
+def test_skips_group_outside_the_catalog_and_its_prices(source, tmp_path):
+    def add_group(data):
+        data["groups"]["G12r"] = data["groups"]["G11"]
+
+    def add_prices(data):
+        data["groups"]["G12r"] = data["groups"]["G11"]
+
+    edit(source / "osd" / "pge.json", add_group)
+    edit(source / "offers" / "pge-ure.json", add_prices)
+    data = json.loads(write(source, tmp_path).read_text(encoding="utf-8"))
+    assert "G12r" not in data["operators"]["pge"]["groups"]
+    assert "G12r" not in data["offers"]["pge-ure"]["groups"]
+
+
+def test_refuses_unknown_group(source, tmp_path, capsys):
+    def add_group(data):
+        data["groups"]["G14"] = data["groups"]["G11"]
+
+    edit(source / "osd" / "pge.json", add_group)
+    output = tmp_path / "out.json"
+    assert tool.main(["--source", str(source)], output=output) == 1
+    assert "G14" in capsys.readouterr().err
+    assert not output.exists()
+
+
 def test_refuses_transitional_edge_not_in_capacity(source, tmp_path, capsys):
     def edge(data):
         data["groups"]["G11"]["charges"]["transitionalPerMonth"] = [

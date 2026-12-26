@@ -22,6 +22,9 @@ from custom_components.energy_compass.source_management import (
 )
 from custom_components.energy_compass.sources.tariffs import CATALOG, TariffSchedule
 
+# Prefill expectations here are 2026 literals; see `snapshot_2026` in conftest.py.
+pytestmark = pytest.mark.usefixtures("snapshot_2026")
+
 NOW = "2026-09-18T10:00:00+00:00"
 COMPONENT_DIR = (
     Path(__file__).resolve().parent.parent / "custom_components" / "energy_compass"
