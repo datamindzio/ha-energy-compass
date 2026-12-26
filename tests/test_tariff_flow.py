@@ -748,6 +748,21 @@ def test_preview_enea_g13active_saturday():
     assert "statutory holidays" not in text
 
 
+def test_preview_enea_g13active_2027_free_day_lists_holidays():
+    now = datetime(2027, 1, 1, 10, tzinfo=UTC)  # a Friday, holiday
+    text = _preview(_g13_preview_config("enea_g13active"), now)
+    assert "peak today 2027-01-01 (Europe/Warsaw): none; " in text
+    assert "off-peak today 2027-01-01 (Europe/Warsaw): all day;" in text
+    assert "; statutory holidays in horizon: 2027-01-01;" in text
+
+
+def test_preview_enea_g13active_across_the_change_lists_holidays():
+    now = datetime(2026, 12, 31, 20, tzinfo=UTC)
+    text = _preview(_g13_preview_config("enea_g13active"), now)
+    assert "peak today 2026-12-31 (Europe/Warsaw): 07:00–10:00, 13:00–20:00; " in text
+    assert "; statutory holidays in horizon: 2027-01-01;" in text
+
+
 def test_distribution_preview_three_zones():
     now = datetime(2026, 7, 1, 10, tzinfo=UTC)
     config = _g13_preview_config("tauron_g13")

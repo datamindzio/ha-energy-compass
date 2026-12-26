@@ -105,6 +105,7 @@ from .sources.tariffs import (
     TariffSchedule,
     clock_text,
     enea_text,
+    has_free_days,
     holidays_between,
     is_raw_rce_sell,
     local_band,
@@ -238,8 +239,8 @@ def _schedule_preview(config, problem, values):
         "hourly import data split by these windows; if summer months are off by "
         "about one hour, enable the old-meter winter clock"
     )
-    if spec.free_days:
-        holidays = holidays_between(today, last)
+    if has_free_days(spec, last):
+        holidays = holidays_between(max(today, spec.free_days_from or today), last)
         listed = ", ".join(day.isoformat() for day in holidays) or "none"
         text += f"; statutory holidays in horizon: {listed}"
     rates = ", ".join(

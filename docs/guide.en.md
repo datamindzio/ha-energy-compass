@@ -392,7 +392,8 @@ entry (`setup_profiles`) and included in diagnostics.
 
 For a Polish household, **Tariffs → Buy source → Polish tariff schedule (G11/G12/G12w/G13)** replaces the
 tariff helper YAML (the [YAML example](tariff-helper.md) stays the fallback). Pick one of thirteen
-catalog entries; the zones come from the distributor's 2026 tariff. The rates can be
+catalog entries; the zones come from the distributor's 2026 tariff (Enea G13active also carries the
+2027 hours, which apply from 1 January 2027). The rates can be
 [pre-filled](#pre-filled-rates) from the bundled 2026 operator tariffs and seller offers, or typed:
 **Tariffs → Fixed rates and transformations** holds *Buy rate* (G11, or the peak rate), *Mid-peak buy
 rate* (G13 only) and *Off-peak buy rate* (G12/G12w/G13). Every rate the tariff uses must be above zero
@@ -414,22 +415,35 @@ does not limit the planning horizon. It requires currency PLN.
 | `stoen_g12` | Stoen Operator, G12 | 13–15 and 22–6 | as weekdays | tariff 2026 §2.2.5/2.2.6/2.2.11 |
 | `stoen_g12w` | Stoen Operator, G12w | 22–6 only | all day | same |
 | `tauron_g13` | Tauron Dystrybucja, G13 | three zones, see below | all day | tariff 2026 §2.2.6/2.2.7/2.2.9 |
-| `enea_g13active` | Enea Operator, G13active | three zones, see below | as weekdays | tariff extract 2026 §2.2.5/2.2.7/2.2.12 |
+| `enea_g13active` | Enea Operator, G13active | three zones, see below | 2026: as weekdays; from 2027: all day | tariff extract 2026 §2.2.5/2.2.7/2.2.12; tariff 2027 §2.2.1.1/2.2.3 |
 
 **G13 zones.** G13 and G13active have three bands, and the band is the price key: **peak** uses
 *Buy rate*, **mid-peak** *Mid-peak buy rate*, **off-peak** *Off-peak buy rate* (distribution:
 *Distribution rate*, *Mid-peak distribution rate*, *Off-peak distribution rate*). Tauron G13: mid-peak
 7–13 on weekdays; peak 19–22 from April to September and 16–21 from October to March; every other
 weekday hour is off-peak, and Saturdays, Sundays and statutory holidays are off-peak all day. Enea
-G13active: Enea's table of restricted and remaining hours per month, with the restricted hours as
-peak, the remaining hours as mid-peak and the recommended hours as off-peak; there are no free days.
+G13active: restricted hours are peak, remaining hours mid-peak and recommended hours off-peak. Enea
+changes the hours on 1 January 2027. The date of each quarter-hour picks the table, so a plan across
+midnight of 31 December 2026 uses both. Up to 31 December 2026 the restricted and remaining hours
+differ per month and there are no free days. From 1 January 2027:
+
+| Enea G13active from 2027, working days | peak (restricted) | mid-peak (remaining) | off-peak (recommended) |
+| --- | --- | --- | --- |
+| October–March | 6–10 and 15–22 | 10–15 | 22–6 |
+| April–September | 6–9 and 17–22 | 22–6 | 9–17 |
+
+From 2027 Saturdays, Sundays and statutory holidays are off-peak all day. Enea's tariff grants this
+only if the meter can tell those days apart; a meter that cannot is billed by the working-day hours,
+and there is no setting for that case.
+
 The zone names map to bands by Enea's and Tauron's own meaning (Tauron *afternoon peak* → peak,
 *morning peak* → mid-peak, *off-peak* → off-peak; Enea *restricted* → peak, *remaining* → mid-peak,
 *recommended* → off-peak), not by price. The three-band rate messages are "tariff schedule needs
 positive buy rates: set Buy rate, Mid-peak buy rate and Off-peak buy rate" and "distribution with three
 zones needs all three rates or none". The one- and two-band messages and prices are unchanged.
 
-Free days of G12w are Saturdays, Sundays and statutory holidays (1 and 6 January, Easter Sunday and
+Free days of G12w, Tauron G13 and (from 2027) Enea G13active are Saturdays, Sundays and statutory
+holidays (1 and 6 January, Easter Sunday and
 Monday, 1 and 3 May, Pentecost, Corpus Christi, 15 August, 1 and 11 November, 24 December from
 1 February 2025, 25 and 26 December); there are no substitute days. A meter that was not
 reprogrammed can ignore a newly added holiday such as 24 December; the YAML fallback's
@@ -442,7 +456,7 @@ above); turn on **Old non-remote meter on winter time (fixed UTC+1)** for it. To
 invoice's monthly day/night kWh with your hourly import data split by the windows Preview prints; if
 the summer months are off by about one hour, enable the winter clock. Season and weekday are
 classified on the date of the chosen clock. Preview prints the clock, today's off-peak windows and,
-for G12w, the statutory holidays in the horizon.
+for a tariff with free days, the statutory holidays in the horizon.
 
 **Enea G12.** Enea sets the hours per meter: 8 hours within 22–7 (start 22 or 23) and 2 hours within
 13–17 (start 13, 14 or 15). The default is 22 and 13 (Enea FAQ); the extra form asks for both, so check

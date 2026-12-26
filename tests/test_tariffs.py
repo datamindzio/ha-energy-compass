@@ -474,6 +474,60 @@ def test_enea_g13active_holiday_and_saturday_follow_zones(day, weekday):
     assert band_map("enea_g13active", day) == enea_expected(day.month)
 
 
+# Enea Operator 2027 tariff §2.2.1.1, working days: (peak ranges, mid_peak ranges).
+ENEA_2027_COLD = ([(6, 10), (15, 22)], [(10, 15)])
+ENEA_2027_WARM = ([(6, 9), (17, 22)], [(22, 24), (0, 6)])
+
+
+@pytest.mark.parametrize("month", range(1, 13))
+def test_enea_g13active_2027_working_days(month):
+    day = date(2027, month, 10)
+    while t.is_free_day(day):
+        day += timedelta(days=1)
+    peak, mid = ENEA_2027_WARM if 4 <= month <= 9 else ENEA_2027_COLD
+    assert band_map("enea_g13active", day, old_meter=True, tz=t.CET) == expected_map(
+        peak=peak, mid=mid
+    )
+
+
+@pytest.mark.parametrize(
+    "day",
+    [
+        date(2027, 1, 1),  # Friday, holiday
+        date(2027, 1, 2),  # Saturday
+        date(2027, 7, 18),  # Sunday
+        date(2027, 11, 11),  # Thursday, holiday
+    ],
+)
+def test_enea_g13active_2027_free_days_are_recommended(day):
+    assert band_map("enea_g13active", day) == expected_map()
+
+
+def test_enea_g13active_last_day_of_2026_keeps_the_old_hours():
+    day = date(2026, 12, 31)
+    assert band_map("enea_g13active", day) == enea_expected(12)
+
+
+@pytest.mark.parametrize("old_meter", [False, True])
+def test_enea_g13active_rows_across_the_change_use_both_tables(old_meter):
+    zone = ZoneInfo(WARSAW)
+    rows = t.band_rows(
+        t.TariffSchedule("enea_g13active", old_meter, {}),
+        datetime(2026, 12, 31, 12, tzinfo=zone),
+        datetime(2027, 1, 4, 12, tzinfo=zone),
+        WARSAW,
+    )
+    # CET equals Warsaw local time in winter, so both clocks give the same rows.
+    assert [(row.start.astimezone(zone), row.band) for row in rows] == [
+        (datetime(2026, 12, 31, 12, tzinfo=zone), "mid_peak"),
+        (datetime(2026, 12, 31, 13, tzinfo=zone), "peak"),
+        (datetime(2026, 12, 31, 20, tzinfo=zone), "mid_peak"),
+        (datetime(2026, 12, 31, 23, tzinfo=zone), "off_peak"),
+        (datetime(2027, 1, 4, 6, tzinfo=zone), "peak"),
+        (datetime(2027, 1, 4, 10, tzinfo=zone), "mid_peak"),
+    ]
+
+
 @pytest.mark.parametrize(
     ("day", "quarters"), [(date(2026, 3, 29), 92), (date(2026, 10, 25), 100)]
 )

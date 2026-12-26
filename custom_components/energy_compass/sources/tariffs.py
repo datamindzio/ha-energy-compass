@@ -55,6 +55,7 @@ class TariffSpec:
     choices: Mapping[str, tuple[int, ...]] = MappingProxyType({})
     winter_clause: bool = True
     default_band: Band = "peak"
+    free_days_from: date | None = None
 
 
 @dataclass(frozen=True)
@@ -190,6 +191,7 @@ def _spec_row(
     winter_clause: bool = True,
     free_days: bool | None = None,
     default_band: Band = "peak",
+    free_days_from: date | None = None,
 ) -> TariffSpec:
     return TariffSpec(
         group,
@@ -201,6 +203,7 @@ def _spec_row(
         MappingProxyType(dict(choices or {})),
         winter_clause,
         default_band,
+        free_days_from,
     )
 
 
@@ -216,6 +219,9 @@ _TAURON_REF = "Tauron Dystrybucja tariff 2026 §2.2.6/2.2.7/2.2.9"
 _ENEA_REF = "Enea Operator tariff extract 2026 §2.2.5/2.2.7/2.2.12"
 _ENERGA_REF = "Energa-Operator tariff extract 2026 §3.2.5/3.2.6"
 _STOEN_REF = "Stoen Operator tariff 2026 §2.2.5/2.2.6/2.2.11"
+# Enea changes the hours of G13active only; its free days start on the same day.
+_ENEA_G13ACTIVE_CHANGE = date(2027, 1, 1)
+_ENEA_G13ACTIVE_REF = f"{_ENEA_REF} and tariff 2027 §2.2.1.1/2.2.3"
 _ENEA_G12_WINDOWS = (
     Window(22, 6, param="night_start"),
     Window(13, 15, param="afternoon_start"),
@@ -232,7 +238,7 @@ _TAURON_G13_WINDOWS = (
 def _enea_g13_windows() -> tuple[Window, ...]:
     """Restricted (peak) and remaining (mid_peak) hours per month, standard clock."""
     # (months, restricted ranges, remaining ranges); every other hour is recommended.
-    table = (
+    until_2026 = (
         ((1,), ((7, 10), (15, 20)), ((6, 7), (10, 15), (20, 23))),
         ((2,), ((7, 9), (16, 21)), ((6, 7), (9, 16), (21, 23))),
         ((3,), ((6, 9), (16, 23)), ((9, 10), (23, 24), (0, 6))),
@@ -243,8 +249,24 @@ def _enea_g13_windows() -> tuple[Window, ...]:
         ((11,), ((7, 9), (14, 21)), ((6, 7), (9, 14), (21, 23))),
         ((12,), ((7, 10), (13, 20)), ((6, 7), (10, 13), (20, 23))),
     )
+    from_2027 = (
+        (_WINTER, ((6, 10), (15, 22)), ((10, 15),)),
+        (_SUMMER, ((6, 9), (17, 22)), ((22, 6),)),
+    )
+    change = _ENEA_G13ACTIVE_CHANGE
     return tuple(
-        Window(start, end, months=frozenset(months), band=band)
+        Window(
+            start,
+            end,
+            months=frozenset(months),
+            valid_from=valid_from,
+            valid_until=valid_until,
+            band=band,
+        )
+        for valid_from, valid_until, table in (
+            (None, change, until_2026),
+            (change, None, from_2027),
+        )
         for months, restricted, remaining in table
         for band, ranges in (("peak", restricted), ("mid_peak", remaining))
         for start, end in ranges
@@ -296,9 +318,10 @@ CATALOG: Mapping[str, TariffSpec] = MappingProxyType(
             "G13active",
             "Enea Operator",
             _enea_g13_windows(),
-            _ENEA_REF,
+            _ENEA_G13ACTIVE_REF,
             free_days=False,
             default_band="off_peak",
+            free_days_from=_ENEA_G13ACTIVE_CHANGE,
         ),
     }
 )
@@ -353,6 +376,13 @@ def pl_holidays(year: int) -> frozenset[date]:
 def is_free_day(day: date) -> bool:
     """Saturday, Sunday or a statutory holiday."""
     return day.weekday() >= 5 or day in pl_holidays(day.year)
+
+
+def has_free_days(spec: TariffSpec, day: date) -> bool:
+    """Whether the tariff treats weekends and holidays apart on that day."""
+    return spec.free_days or (
+        spec.free_days_from is not None and day >= spec.free_days_from
+    )
 
 
 def holidays_between(first: date, last: date) -> tuple[date, ...]:
@@ -454,7 +484,7 @@ def _in_window(hour: int, start: int, length: int) -> bool:
 
 def _band_on_clock(spec: TariffSpec, schedule: TariffSchedule, local: datetime) -> Band:
     day = local.date()
-    if spec.free_days and is_free_day(day):
+    if has_free_days(spec, day) and is_free_day(day):
         return "off_peak"
     for window in spec.windows:
         if not _window_active(window, day):
@@ -473,7 +503,7 @@ def tariff_bands(tariff: str) -> tuple[Band, ...]:
     """Bands a tariff can produce, in BANDS order."""
     spec = _spec(tariff)
     produced = {spec.default_band, *(window.band for window in spec.windows)}
-    if spec.free_days:
+    if spec.free_days or spec.free_days_from:
         produced.add("off_peak")
     return tuple(band for band in BANDS if band in produced)
 

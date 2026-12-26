@@ -640,7 +640,8 @@ konfiguracji (<code>setup_profiles</code>) i trafia do diagnostyki.</p>
 <h3 id="wbudowane-taryfy-osd">Wbudowane taryfy OSD</h3>
 <p>Dla polskiego gospodarstwa <strong>Taryfy → Źródło ceny zakupu → Taryfa OSD (G11/G12/G12w/G13)</strong> zastępuje YAML
 pomocnika taryfy (jego <a href="https://github.com/datamindzio/ha-energy-compass/blob/main/docs/tariff-helper.md">przykład YAML</a> zostaje rozwiązaniem zapasowym). Wybierz
-jedną z trzynastu pozycji katalogu; strefy pochodzą z taryfy dystrybutora na 2026 rok. Stawki można
+jedną z trzynastu pozycji katalogu; strefy pochodzą z taryfy dystrybutora na 2026 rok (Enea G13active ma też godziny na 2027 rok,
+obowiązujące od 1 stycznia 2027). Stawki można
 <a href="#wypełnione-stawki">wypełnić</a> z wbudowanych taryf operatorów i ofert sprzedawców na 2026 rok albo
 wpisać: <strong>Taryfy → Stałe stawki i przeliczenia</strong> zawiera <em>Cena zakupu</em> (G11 albo stawka szczytowa),
 <em>Cena zakupu w strefie pośredniej (taryfa OSD G13)</em> (tylko G13) i <em>Cena zakupu poza szczytem</em>
@@ -747,8 +748,8 @@ horyzontu planowania. Wymaga waluty PLN.</p>
 <td><code>enea_g13active</code></td>
 <td>Enea Operator, G13active</td>
 <td>trzy strefy, zob. niżej</td>
-<td>jak dni robocze</td>
-<td>wyciąg z taryfy 2026 §2.2.5/2.2.7/2.2.12</td>
+<td>2026: jak dni robocze; od 2027: cała doba</td>
+<td>wyciąg z taryfy 2026 §2.2.5/2.2.7/2.2.12; taryfa 2027 §2.2.1.1/2.2.3</td>
 </tr>
 </tbody>
 </table></section>
@@ -758,15 +759,44 @@ zakupu</em>, <strong>strefa pośrednia</strong> <em>Cena zakupu w strefie pośre
 <em>Stawka dystrybucji w strefie pośredniej</em>, <em>Stawka dystrybucji poza szczytem</em>). Tauron G13: strefa
 pośrednia 7–13 w dni robocze; szczyt 19–22 od kwietnia do września i 16–21 od października do marca;
 każda inna godzina dnia roboczego jest poza szczytem, a soboty, niedziele i święta ustawowe są poza
-szczytem przez całą dobę. Enea G13active: tabela Enea godzin ograniczonych i pozostałych na każdy
-miesiąc, przy czym godziny ograniczone to szczyt, pozostałe to strefa pośrednia, a zalecane to poza
-szczytem; dni wolnych nie ma. Nazwy stref przypisano do pasm według znaczenia u Taurona i Enei
+szczytem przez całą dobę. Enea G13active: godziny ograniczone to szczyt, pozostałe to strefa
+pośrednia, a zalecane to poza szczytem. Enea zmienia godziny 1 stycznia 2027. Tabelę wybiera data
+każdego kwadransa, więc plan przez północ 31 grudnia 2026 korzysta z obu. Do 31 grudnia 2026 godziny
+ograniczone i pozostałe są inne w każdym miesiącu i nie ma dni wolnych. Od 1 stycznia 2027:</p>
+<section class="table-scroll"><table>
+<thead>
+<tr>
+<th>Enea G13active od 2027, dni robocze</th>
+<th>szczyt (ograniczone)</th>
+<th>strefa pośrednia (pozostałe)</th>
+<th>poza szczytem (zalecane)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>październik–marzec</td>
+<td>6–10 i 15–22</td>
+<td>10–15</td>
+<td>22–6</td>
+</tr>
+<tr>
+<td>kwiecień–wrzesień</td>
+<td>6–9 i 17–22</td>
+<td>22–6</td>
+<td>9–17</td>
+</tr>
+</tbody>
+</table></section>
+<p>Od 2027 soboty, niedziele i święta ustawowe są poza szczytem przez całą dobę. Taryfa Enei przyznaje
+to tylko wtedy, gdy licznik rozróżnia te dni; licznik, który tego nie potrafi, rozlicza je według
+godzin dni roboczych i nie ma na to ustawienia.</p>
+<p>Nazwy stref przypisano do pasm według znaczenia u Taurona i Enei
 (Tauron <em>szczyt popołudniowy</em> → szczyt, <em>szczyt przedpołudniowy</em> → strefa pośrednia, <em>pozaszczytowa</em> →
 poza szczytem; Enea <em>ograniczone</em> → szczyt, <em>pozostałe</em> → strefa pośrednia, <em>zalecane</em> → poza
 szczytem), a nie według ceny. Komunikaty trzech pasm to „tariff schedule needs positive buy rates: set
 Buy rate, Mid-peak buy rate and Off-peak buy rate” oraz „distribution with three zones needs all three
 rates or none” (teksty angielskie). Komunikaty i ceny jednego i dwóch pasm są bez zmian.</p>
-<p>Dniami wolnymi G12w są soboty, niedziele i święta ustawowe (1 i 6 stycznia, niedziela i poniedziałek
+<p>Dniami wolnymi G12w, Tauron G13 i (od 2027) Enea G13active są soboty, niedziele i święta ustawowe (1 i 6 stycznia, niedziela i poniedziałek
 wielkanocny, 1 i 3 maja, Zielone Świątki, Boże Ciało, 15 sierpnia, 1 i 11 listopada, 24 grudnia od
 1 lutego 2025, 25 i 26 grudnia); dni zastępczych nie ma. Licznik, który nie został przeprogramowany,
 może pomijać nowo dodane święto, np. 24 grudnia; pokrywa to <code>off_peak_dates</code> w rozwiązaniu YAML.</p>
@@ -778,7 +808,7 @@ odczytu zdalnego na czasie zimowym (stałe UTC+1)</strong>. Aby wybrać, porówn
 z faktury z godzinowymi danymi o imporcie podzielonymi według okien, które wypisuje Podgląd; jeśli
 miesiące letnie różnią się o około godzinę, włącz zegar zimowy. Sezon i dzień tygodnia są
 klasyfikowane według daty wybranego zegara. Podgląd wypisuje zegar, dzisiejsze okna taniej strefy i,
-dla G12w, święta ustawowe w horyzoncie.</p>
+dla taryfy z dniami wolnymi, święta ustawowe w horyzoncie.</p>
 <p><strong>Enea G12.</strong> Enea ustala godziny dla licznika: 8 godzin w przedziale 22–7 (start 22 lub 23) i 2
 godziny w przedziale 13–17 (start 13, 14 lub 15). Domyślnie 22 i 13 (FAQ Enea); dodatkowy formularz
 pyta o obie, więc sprawdź licznik lub fakturę.</p>
