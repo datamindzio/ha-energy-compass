@@ -92,6 +92,65 @@ def test_snapshot_zones_match_catalog(operator_id, group):
         moment += timedelta(hours=1)
 
 
+def test_snapshot_is_the_2027_tariff_year():
+    for operator in SNAPSHOT["operators"].values():
+        assert (operator["tariffYear"], operator["validFrom"]) == (2027, "2027-01-01")
+        assert operator["validTo"] == "2027-12-31"
+    # Enea and E.ON have no 2027 seller tariff in the data yet; no fixed offer is on sale.
+    assert set(SNAPSHOT["offers"]) == {
+        "enea-ure-2026",
+        "energa-ure-2027",
+        "eon-taryfa-2026",
+        "pge-ure-2027",
+        "tauron-ure-2027",
+    }
+
+
+def net_rates(tariff, operator, offer):
+    values = rates.compute_prefill(
+        tariff, operator, offer, "one_phase", 1, 2800, {}
+    ).values
+    return {
+        key: value for key, value in values.items() if key.endswith("rate") and value
+    }
+
+
+def test_enea_g13active_2027_network_rates():
+    # Enea tariff 2027 (0.4567 / 0.2406 / 0.0730) + quality 0.0358, RES 0.0064,
+    # cogeneration 0.00341.
+    assert net_rates("enea_g13active", "enea", None) == {
+        "buy_distribution_rate": 0.50231,
+        "buy_distribution_mid_peak_rate": 0.28621,
+        "buy_distribution_off_peak_rate": 0.11861,
+    }
+
+
+def test_pge_g11_2027_rates():
+    # PGE 0.4982 + excise 0.005; network 0.3375 + 0.04561.
+    assert net_rates("g11", "pge", "pge-ure-2027") == {
+        "buy_rate": 0.5032,
+        "buy_distribution_rate": 0.38311,
+    }
+
+
+@pytest.mark.parametrize(("operator_id", "group"), GROUPS)
+def test_every_offer_of_the_committed_snapshot_prefills(operator_id, group):
+    tariff = SNAPSHOT["operators"][operator_id]["groups"][group]["catalog"]
+    options = rates.charge_options(operator_id, group)
+    for offer in (None, *rates.offers_for(operator_id, group)):
+        result = rates.compute_prefill(
+            tariff,
+            operator_id,
+            offer,
+            "three_phase",
+            options.billing_months[-1],
+            options.consumption_edges[-1],
+            {},
+        )
+        assert result.values["monthly_charge"] > 0
+        assert result.prefill.tariff_year == 2027
+
+
 def test_snapshot_vat_and_excise():
     assert SNAPSHOT["vatRate"] == 0.23
     assert SNAPSHOT["excise"]["netPerKWh"] == 0.005
@@ -109,7 +168,7 @@ def mutated(change):
         lambda d: d.update(format=2),
         lambda d: d.update(vatRate=0),
         lambda d: d["excise"].update(netPerKWh=-0.1),
-        lambda d: d["operators"]["pge"].update(validFrom="2027-01-01"),
+        lambda d: d["operators"]["pge"].update(validFrom="2028-01-01"),
         lambda d: d["operators"]["pge"]["groups"]["G11"].update(catalog="tauron_g13"),
         lambda d: d["operators"]["tauron"]["groups"]["G13"]["bands"].pop("mid_peak"),
         lambda d: d["operators"]["pge"]["groups"]["G11"]["charges"].update(
@@ -121,9 +180,9 @@ def mutated(change):
         lambda d: d["operators"]["pge"]["groups"]["G11"]["charges"][
             "capacityPerMonth"
         ].pop(),
-        lambda d: d["offers"]["pge-ure-2026"].update(kind="dynamic"),
-        lambda d: d["offers"]["pge-ure-2026"].update(osdScope=[]),
-        lambda d: d["offers"]["pge-ure-2026"]["groups"]["G12"].pop("night"),
+        lambda d: d["offers"]["pge-ure-2027"].update(kind="dynamic"),
+        lambda d: d["offers"]["pge-ure-2027"].update(osdScope=[]),
+        lambda d: d["offers"]["pge-ure-2027"]["groups"]["G12"].pop("night"),
     ],
 )
 def test_validator_rejects(change):

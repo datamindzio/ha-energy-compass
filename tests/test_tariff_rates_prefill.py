@@ -1,4 +1,8 @@
-"""Tariff rate prefill: golden prices of appendix A, charges, offers, labels and the VAT rule."""
+"""Tariff rate prefill: golden prices of appendix A, charges, offers, labels and the VAT rule.
+
+Runs on the frozen 2026 snapshot (`snapshot_2026`); the committed one is checked in
+test_tariff_rates_snapshot.py.
+"""
 
 from datetime import date
 from decimal import Decimal
@@ -10,6 +14,8 @@ from custom_components.energy_compass.sources.tariffs import (
     BAND_DISTRIBUTION_KEYS,
     BAND_RATE_KEYS,
 )
+
+pytestmark = pytest.mark.usefixtures("snapshot_2026")
 
 # operator, catalog key, offer (None = distribution only),
 # {band: (net buy rate, net distribution rate, gross per-zone price)}, gross monthly charge
