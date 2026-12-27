@@ -12,6 +12,7 @@ test = [
     "ruff==0.16.8",
     "jsonschema==4.23.0",
     "pytest-timeout==2.4.0",
+    "pytest-xdist==3.8.0",
 ]
 docs = [
     "markdown==3.8",
@@ -24,11 +25,11 @@ markers = [
     "replan_cooldown: run with the shipped minimum_replan_seconds default",
     "blueprint_only: pins the shape of the generated Deye blueprint; skipped for the native controller",
 ]
-# Slowest test measured at 10.02s (test_real_sink_thread_stops_within_its_bound_despite_a_hanging_transport[10]);
-# 45s gives >=3x headroom. method=thread: hangs in monkeypatched compute() run on
-# hass's executor thread, not just the main test thread, so the signal-based
-# default cannot interrupt them.
-timeout = 45
+# Slowest test without its own timeout marker: 21s with four parallel workers on a busy machine
+# (test_reported_cost_does_not_follow_the_terminal_settings, ADR-0011); 90s gives >=4x headroom.
+# method=thread: hangs in monkeypatched compute() run on hass's executor thread, not just
+# the main test thread, so the signal-based default cannot interrupt them.
+timeout = 90
 timeout_method = "thread"
 
 [tool.ruff]

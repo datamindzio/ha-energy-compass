@@ -53,6 +53,19 @@ passes. State in the PR which docs changed, or why none needed to.
 | Source requirements, units, tariffs; `examples/tariff-helper.yaml`, `examples/rce-sell-price.yaml` | `docs/source-requirements.md`, `docs/source-contracts.md`, `docs/tariff-helper.md`; a changed setting line in either example → `EXAMPLES` in `tools/build_builder.py`, then rebuild the builder |
 | Home Assistant / SciPy / runtime requirement | `README*.md` § Install, `docs/runtime-validation.md` |
 
+## Running the tests
+
+The full suite runs on four parallel workers, here, in CI and as `test:` evidence (ADR-0011):
+
+```sh
+docker run --rm -v "$PWD:/workspace:ro" ha-energy-compass-test:2026.9.1 -m pytest -p no:cacheprovider -q -n 4 --dist worksteal
+```
+
+- Never use the full suite without `-n 4` as evidence: it takes about 14 minutes and the evidence limit is 15.
+- While iterating, name the test files and leave `-n` out; the workers cost more than a few files gain.
+- Tests run in any order, in separate processes: a test must not depend on another test, on a fixed port or
+  on a shared path outside `tmp_path`.
+
 ## Generated files (never edit by hand)
 
 | Generated file | Source | Rebuild |

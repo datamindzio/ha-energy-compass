@@ -6,7 +6,7 @@ RUN uv venv --system-site-packages /opt/energy-compass-test
 # float to releases newer than this Home Assistant version and break pytest-homeassistant-custom-component.
 RUN HA_CONSTRAINTS="$(python3 -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')" \
     && test -f "$HA_CONSTRAINTS" \
-    && UV_EXTRA_INDEX_URL= uv pip install --no-config --default-index https://pypi.org/simple --python /opt/energy-compass-test/bin/python --constraint "$HA_CONSTRAINTS" scipy==1.18.1 pytest-homeassistant-custom-component==0.13.364 boto3==1.42.97 botocore==1.42.97 ruff==0.16.8 jsonschema==4.23.0 pytest-timeout==2.4.0 markdown==3.8
+    && UV_EXTRA_INDEX_URL= uv pip install --no-config --default-index https://pypi.org/simple --python /opt/energy-compass-test/bin/python --constraint "$HA_CONSTRAINTS" scipy==1.18.1 pytest-homeassistant-custom-component==0.13.364 boto3==1.42.97 botocore==1.42.97 ruff==0.16.8 jsonschema==4.23.0 pytest-timeout==2.4.0 pytest-xdist==3.8.0 markdown==3.8
 
 WORKDIR /workspace
 ENTRYPOINT ["/opt/energy-compass-test/bin/python"]
