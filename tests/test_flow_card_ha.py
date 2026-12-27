@@ -15,6 +15,7 @@ Criteria:
       EMS device mode mirrors the device's readings (the Solarman entities are not updated there)
   c3  a change of a source shows in the sensor at once — no timer, no recalculation (HA mode); within one 10 s poll (EMS mode)
   c4  `flow_mode` states and attributes (ADR-0052 §3), with and without `HaState.control.active_row` (FM-F9-22)
+      `control_by` says who the state speaks for (ADR-0010): `home_assistant` or `ems_device`
   c6  a source `unavailable` / `unknown` never reads as 0 W: the flow sensor is unavailable or unknown
   c10 nothing here changes an existing behaviour: the rest of the suite is the proof
 
@@ -523,6 +524,92 @@ async def test_s067_c4_ha_mode_the_controller_in_mode_off_is_control_off(
             await hass.config_entries.async_unload(entry.entry_id)
 
 
+# --------------------------------------------------------------------------- c4: `control_by` (ADR-0010), HA control mode
+
+# Red-first (T-2256): expected to fail until `flow_sensors.py` publishes `control_by`; the marker then switches itself off.
+control_by_red_first = pytest.mark.xfail(
+    "control_by" not in (COMPONENT / "flow_sensors.py").read_text(),
+    reason="ADR-0010 flow_mode control_by not implemented yet (T-2257)",
+    strict=False,
+)
+
+
+def assert_flow_mode(hass, entry, state, control_by):
+    """The state and `control_by`; the enum options and the other two attributes are what they were."""
+    sensor = flow(hass, entry, "flow_mode")
+    assert sensor.state == state
+    assert sensor.attributes.get("control_by") == control_by
+    assert set(sensor.attributes["options"]) == MODE_OPTIONS
+    assert "balance" in sensor.attributes
+    assert "failsafe_reason" in sensor.attributes
+
+
+@control_by_red_first
+async def test_s067_c4_control_by_without_a_controller_is_home_assistant(hass, ha_site):
+    assert_flow_mode(hass, ha_site, "control_off", "home_assistant")
+    assert flow(hass, ha_site, "flow_mode").attributes["balance"] is False
+    assert flow(hass, ha_site, "flow_mode").attributes["failsafe_reason"] is None
+
+
+async def run_controller(hass, entry, mode, row_state):
+    """The controller in `mode` with a valid plan of `row_state` rows, after one decision."""
+    now = datetime.now(UTC)
+    controller_of(entry).async_set_mode(mode)
+    publish(
+        entry,
+        publication(
+            generated_at=now.isoformat(),
+            valid_until=(now + timedelta(hours=3)).isoformat(),
+            intervals=plan_rows(now, row_state),
+        ),
+    )
+    refresh_telemetry(hass)
+    host = controller_of(entry).host
+    host.request("test")
+    await host.async_wait_idle()
+    await settle(hass)
+    await hass.async_block_till_done()
+
+
+@control_by_red_first
+@pytest.mark.parametrize(
+    ("controller_mode", "state"),
+    [("Off", "control_off"), ("Simulation", "control_off"), ("Auto", "grid_charge")],
+)
+async def test_s067_c4_control_by_with_the_controller_is_home_assistant(
+    hass, freezer, aioclient_mock, controller_mode, state
+):
+    entry, _inverter = await native_site(hass, freezer)
+    try:
+        await run_controller(hass, entry, controller_mode, "CHARGE_GRID")
+        assert_flow_mode(hass, entry, state, "home_assistant")
+    finally:
+        if entry.state is ConfigEntryState.LOADED:
+            await hass.config_entries.async_unload(entry.entry_id)
+
+
+@control_by_red_first
+def test_s067_c4_control_by_and_its_values_have_names_in_every_translation_file():
+    expected = {
+        "strings.json": ("Control source", "EMS device", "Control off"),
+        "translations/en.json": ("Control source", "EMS device", "Control off"),
+        "translations/pl.json": (
+            "Źródło sterowania",
+            "Urządzenie EMS",
+            "Sterowanie wyłączone",
+        ),
+    }
+    for file, (name, device, control_off) in expected.items():
+        data = json.loads((COMPONENT / file).read_text(encoding="utf-8"))
+        mode = data["entity"]["sensor"]["flow_mode"]
+        attribute = mode["state_attributes"].get("control_by")
+        assert attribute == {
+            "name": name,
+            "state": {"home_assistant": "Home Assistant", "ems_device": device},
+        }, file
+        assert mode["state"]["control_off"] == control_off, file
+
+
 # --------------------------------------------------------------------------- c2/c3/c4: EMS device mode
 
 
@@ -718,6 +805,59 @@ async def test_s067_c4_ems_mode_the_device_going_silent_makes_the_flow_mode_unav
         "control_off",
         "failsafe",
     )
+
+
+@control_by_red_first
+@pytest.mark.parametrize(
+    ("control", "state"),
+    [
+        ({"state": "off", "enabled": False}, "control_off"),
+        # `stopping` is how the integration reads a fail-safe after control was disabled
+        (
+            {
+                "state": "failsafe",
+                "enabled": False,
+                "failsafe_reason": "control_disabled",
+            },
+            "control_off",
+        ),
+        (
+            {"state": "plan", "active_row": {"mode": "SELL", "balance": False}},
+            "sell",
+        ),
+        (
+            {"state": "failsafe", "enabled": True, "failsafe_reason": "no_plan"},
+            "failsafe",
+        ),
+    ],
+    ids=["off", "stopping", "plan", "failsafe"],
+)
+async def test_s067_c4_control_by_in_ems_mode_is_ems_device(
+    hass, freezer, ems_site, control, state
+):
+    ems_site.device.control(**{"enabled": True, "failsafe_reason": None, **control})
+    await advance(hass, freezer, 10)
+    assert_flow_mode(hass, ems_site.entry, state, "ems_device")
+
+
+@control_by_red_first
+async def test_s067_c4_control_by_in_ems_mode_without_a_control_block_is_ems_device(
+    hass, freezer, ems_site
+):
+    ems_site.device.state.pop("control")
+    await advance(hass, freezer, 10)
+    assert_flow_mode(hass, ems_site.entry, "unknown", "ems_device")
+
+
+@control_by_red_first
+async def test_s067_c4_control_by_follows_the_ems_device_switch(
+    hass, freezer, ems_site
+):
+    ems_site.device.control(state="off", enabled=False, failsafe_reason=None)
+    await advance(hass, freezer, 10)
+    assert_flow_mode(hass, ems_site.entry, "control_off", "ems_device")
+    await set_switch(hass, ems_site.entry, False)
+    assert_flow_mode(hass, ems_site.entry, "control_off", "home_assistant")
 
 
 async def test_s067_c10_the_ems_device_sensors_of_s023_are_unchanged(hass, ems_site):
