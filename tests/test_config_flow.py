@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import pytest
+from entry_support import async_settle_and_unload
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
@@ -405,6 +406,7 @@ async def test_explicit_zero_and_daily_estimate_can_be_saved_with_acknowledgemen
     assert all(not key.startswith("confirm") for key in result["data"])
     assert result["data"]["settings"]["buy_rate"] == 0
     assert result["data"]["settings"]["daily_load_kwh"] == 10
+    await async_settle_and_unload(hass)
 
 
 async def test_draft_preview_restarts_acknowledgements(
@@ -866,6 +868,7 @@ async def test_pl_net_billing_deye_prefills_new_entry(
         assert spy_reconcile.called
         assert spy_reconcile.call_count == 1
         assert spy_reconcile.call_args.args[1] == spy_reconcile.call_args.args[2]
+    await async_settle_and_unload(hass)
 
 
 async def test_generic_profiles_are_a_no_op(
@@ -892,6 +895,7 @@ async def test_generic_profiles_are_a_no_op(
         "buy_tariff": "generic",
         "inverter": "generic",
     }
+    await async_settle_and_unload(hass)
 
 
 async def test_pl_settlement_rejects_non_pln_currency(
@@ -1084,6 +1088,7 @@ async def test_installation_preset_change_reresolves_untouched_sell_multiplier(
     assert result["type"] == "create_entry"
     assert result["data"]["settings"]["sell_multiplier"] == expected
     assert result["data"]["preset"] == installation_preset
+    await async_settle_and_unload(hass)
 
 
 @pytest.mark.parametrize(
@@ -1158,6 +1163,7 @@ async def test_installation_preset_change_keeps_edited_sell_multiplier(
     )
     assert result["type"] == "create_entry"
     assert result["data"]["settings"]["sell_multiplier"] == edited
+    await async_settle_and_unload(hass)
 
 
 @pytest.mark.parametrize(
@@ -1287,6 +1293,7 @@ async def test_installation_preset_change_reconciles_helper_bound_shadow(
     assert result["data"]["settings"]["sell_multiplier"] == shadow_after
     assert "sell_multiplier" not in result["data"]["helpers"]
     assert result["data"]["preset"] == installation_preset
+    await async_settle_and_unload(hass)
 
 
 async def test_preview_lists_setup_profile_provenance(
@@ -1326,6 +1333,7 @@ async def test_preview_lists_setup_profile_provenance(
     )
     assert result["type"] == "create_entry"
     assert result["data"]["settings"]["terminal_value_per_kwh"] == 0.5
+    await async_settle_and_unload(hass)
 
 
 async def test_preview_reports_helper_bound_prefill(
