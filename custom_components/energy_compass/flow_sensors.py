@@ -145,12 +145,19 @@ def _reading(
 def _difference(
     plus: tuple[bool, float | None], minus: tuple[bool, float | None]
 ) -> float | None:
-    """plus - minus of two optional sources; a bound one without a value is no value."""
+    """plus - minus of two optional sources; a bound one without a value is no value.
+
+    With both halves bound each counts only its positive part: one signed sensor bound
+    to both (multiplier +1 and -1) would otherwise count twice. A single bound half keeps
+    its sign, so a signed sensor bound once still shows both directions.
+    """
     if not (plus[0] or minus[0]):
         return None
     if (plus[0] and plus[1] is None) or (minus[0] and minus[1] is None):
         return None
-    return (plus[1] or 0.0) - (minus[1] or 0.0)
+    if plus[0] and minus[0]:
+        return max(0.0, plus[1]) - max(0.0, minus[1])
+    return plus[1] if plus[0] else -minus[1]
 
 
 class FlowSensor(SensorEntity):

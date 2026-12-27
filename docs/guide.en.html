@@ -1605,13 +1605,13 @@ reloads.</p>
 <td><code>sensor.&lt;name&gt;_flow_grid_power</code></td>
 <td>Flow: grid power</td>
 <td>Przepływ: moc sieci</td>
-<td>grid power in W, <code>&gt; 0</code> import, <code>&lt; 0</code> export; no value when a bound source has none</td>
+<td>grid power in W, <code>&gt; 0</code> import, <code>&lt; 0</code> export; with both the import and the export source bound, each counts only its positive part (so one signed meter bound to both, with multipliers of opposite sign, counts once); no value when a bound source has none</td>
 </tr>
 <tr>
 <td><code>sensor.&lt;name&gt;_flow_battery_power</code></td>
 <td>Flow: battery power</td>
 <td>Przepływ: moc baterii</td>
-<td>battery power in W, <code>&gt; 0</code> discharge, <code>&lt; 0</code> charge; the battery power source, or without it the charge and discharge power sources (discharge minus charge)</td>
+<td>battery power in W, <code>&gt; 0</code> discharge, <code>&lt; 0</code> charge; the battery power source, or without it the charge and discharge power sources (discharge minus charge; with both bound, each counts only its positive part)</td>
 </tr>
 <tr>
 <td><code>sensor.&lt;name&gt;_flow_load_power</code></td>

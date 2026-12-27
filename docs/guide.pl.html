@@ -1619,13 +1619,13 @@ witryny), bez restartu jego kolejki wysyłki. <strong>Rekonfiguracja</strong> za
 <td><code>sensor.&lt;name&gt;_flow_grid_power</code></td>
 <td>Flow: grid power</td>
 <td>Przepływ: moc sieci</td>
-<td>moc sieci w W, <code>&gt; 0</code> pobór, <code>&lt; 0</code> oddawanie; brak wartości, gdy podpięte źródło jej nie ma</td>
+<td>moc sieci w W, <code>&gt; 0</code> pobór, <code>&lt; 0</code> oddawanie; gdy podpięte są źródła poboru i oddawania, z każdego liczy się tylko część dodatnia (jeden licznik ze znakiem podpięty do obu, z mnożnikami o przeciwnych znakach, liczy się więc raz); brak wartości, gdy podpięte źródło jej nie ma</td>
 </tr>
 <tr>
 <td><code>sensor.&lt;name&gt;_flow_battery_power</code></td>
 <td>Flow: battery power</td>
 <td>Przepływ: moc baterii</td>
-<td>moc baterii w W, <code>&gt; 0</code> rozładowanie, <code>&lt; 0</code> ładowanie; źródło mocy baterii, a bez niego źródła mocy ładowania i rozładowania (rozładowanie minus ładowanie)</td>
+<td>moc baterii w W, <code>&gt; 0</code> rozładowanie, <code>&lt; 0</code> ładowanie; źródło mocy baterii, a bez niego źródła mocy ładowania i rozładowania (rozładowanie minus ładowanie; gdy podpięte są oba, z każdego liczy się tylko część dodatnia)</td>
 </tr>
 <tr>
 <td><code>sensor.&lt;name&gt;_flow_load_power</code></td>
