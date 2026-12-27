@@ -175,6 +175,29 @@ def test_battery_power_falls_back_to_charge_minus_discharge():
     assert feed["batt_w"] == 400.0
 
 
+@pytest.mark.parametrize(("reading", "batt_w"), [("-1.5", 1500.0), ("1.5", -1500.0)])
+def test_one_signed_sensor_on_both_battery_halves_counts_once(reading, batt_w):
+    # One + = discharge sensor bound by hand to charge (-1) and discharge (+1).
+    config = default_configuration("EUR", "UTC")
+    charge = _power_setting("sensor.batt")
+    charge["multiplier"] = -1.0
+    config["measurements"]["battery_charge_power"] = charge
+    config["measurements"]["battery_discharge_power"] = _power_setting("sensor.batt")
+    feed = resolve_feed(config, {"sensor.batt": _state(reading, "kW")}, NOW)
+    assert feed["batt_w"] == batt_w
+
+
+@pytest.mark.parametrize(
+    ("name", "batt_w"),
+    [("battery_charge_power", -300.0), ("battery_discharge_power", 300.0)],
+)
+def test_a_single_battery_half_keeps_its_sign(name, batt_w):
+    config = default_configuration("EUR", "UTC")
+    config["measurements"][name] = _power_setting("sensor.batt")
+    feed = resolve_feed(config, {"sensor.batt": _state("-0.3", "kW")}, NOW)
+    assert feed["batt_w"] == batt_w
+
+
 def test_soc_percent_converts_fraction():
     config = default_configuration("EUR", "UTC")
     config["sources"]["soc"] = EntityBinding("sensor.soc").to_dict()

@@ -3115,7 +3115,10 @@ Nic więcej — brak tekstu taryfy czy modelu falownika, a samo poświadczenie r
 **nigdy nie jest zapisywane** — przechowywany jest tylko klucz witryny wydany w zamian za nie.
 
 **Jak wysyłane są wartości**: moce w W. Powiąż **Moc baterii** tak, by + oznaczał rozładowanie (jak
-w przykładowych dashboardach); Atlas otrzymuje ją jako + = ładowanie. Odczyty spoza zakresów
+w przykładowych dashboardach); Atlas otrzymuje ją jako + = ładowanie. Bez niej Atlas używa źródeł mocy
+ładowania i rozładowania (ładowanie minus rozładowanie); gdy podpięte są oba, z każdego liczy się
+tylko część dodatnia, więc jeden czujnik ze znakiem podpięty do obu, z mnożnikami o przeciwnych
+znakach, liczy się raz. Odczyty spoza zakresów
 kolektora są korygowane, a nie wysyłane jako błędy: ujemna moc importu/eksportu z sieci jest
 wysyłana jako 0, SOC poniżej 0 % lub powyżej 100 % jako 0 %/100 %, a ujemny licznik energii lub
 odczyt nieliczbowy nie jest wysyłany.
@@ -3164,7 +3167,11 @@ historia) wysyła historyczną telemetrię z rejestratora Home Assistant dla ka�
 źródła — statystyki 5-minutowe tam, gdzie rejestrator je jeszcze przechowuje, statystyki godzinowe
 dla starszej historii — do każdego wpisu, który obecnie ma włączone wysyłanie i zarejestrowaną
 witrynę, stosując te same korekty wartości co wysyłka na żywo. Kończy się błędem, jeśli żaden wpis
-obecnie nie kwalifikuje się.
+obecnie nie kwalifikuje się. Historia przechowuje średnią moc z każdego okresu 5-minutowego lub
+godzinowego. Dla jednego czujnika ze znakiem podpiętego do obu źródeł baterii jest to moc netto
+baterii w tym okresie, wysyłana raz. Dla jednego licznika sieci ze znakiem podpiętego do obu źródeł
+sieci zostaje tylko bilans okresu: większy kierunek jest wysyłany pomniejszony o mniejszy, a drugi
+jako 0.
 
 ## Narzędzie replay (offline)
 

@@ -187,6 +187,32 @@ def test_atlas_row_battery_split_pair():
     assert row["batt_w_avg"] == 400.0  # 500 W charge - 100 W discharge
 
 
+@pytest.mark.parametrize(("mean", "batt_w"), [(-0.5, 500.0), (0.5, -500.0)])
+def test_atlas_row_counts_one_signed_battery_sensor_once(mean, batt_w):
+    # A bucket mean of a signed sensor is its net power: clamping both halves of it
+    # gives that net once, the same value a single `battery_power` binding gives.
+    config = _full_config()
+    del config["measurements"]["battery_power"]
+    config["measurements"]["battery_charge_power"] = _power_setting(
+        "sensor.batt", multiplier=-1.0
+    )
+    config["measurements"]["battery_discharge_power"] = _power_setting("sensor.batt")
+    row = _atlas_row(config, {"sensor.batt": {"mean": mean}})
+    assert row["batt_w_avg"] == batt_w
+
+
+@pytest.mark.parametrize(
+    ("name", "batt_w"),
+    [("battery_charge_power", -300.0), ("battery_discharge_power", 300.0)],
+)
+def test_atlas_row_a_single_battery_half_keeps_its_sign(name, batt_w):
+    config = _full_config()
+    del config["measurements"]["battery_power"]
+    config["measurements"][name] = _power_setting("sensor.batt")
+    row = _atlas_row(config, {"sensor.batt": {"mean": -0.3}})
+    assert row["batt_w_avg"] == batt_w
+
+
 def test_atlas_row_non_finite_and_unbound_are_absent():
     config = _full_config()
     row = _atlas_row(config, {"sensor.pv": {"mean": float("nan")}})
