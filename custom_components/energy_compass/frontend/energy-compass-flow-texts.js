@@ -13,6 +13,8 @@ export const TEXT = {
   "card.empty_help": "Czujniki przepływu Energy Compass są teraz niedostępne. Wykres pojawi się sam, gdy integracja znów odczyta dane.",
   "card.err_theme": "Nieprawidłowa wartość theme — dozwolone: auto, light, dark.",
   "card.control_unknown": "Stan nieznany — brak danych z integracji",
+  "card.control_off_ha": "Sterowanie z HA wyłączone",
+  "card.not_executed_ha": "plan z Home Assistant nie jest teraz wykonywany",
   "card.ed_title": "Tytuł karty (opcjonalnie)",
   "card.ed_theme": "Kolory",
   "card.ed_theme_auto": "Jak motyw Home Assistant",
@@ -112,3 +114,6 @@ export const LABELS = {
   control_unknown: TEXT["card.control_unknown"],
   no_plan: "Brak planu na tę chwilę",
 };
+
+// ADR-0010: `control_off` with `control_by: home_assistant` says only that Home Assistant's own control is off; a copy, `LABELS` keeps the panel's words.
+export const LABELS_HA_CONTROL_OFF = { ...LABELS, control: { ...LABELS.control, off: TEXT["card.control_off_ha"] }, not_executed: TEXT["card.not_executed_ha"] };

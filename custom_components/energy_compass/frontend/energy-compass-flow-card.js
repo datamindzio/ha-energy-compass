@@ -8,7 +8,7 @@
 // (ADR-0052 §1, FM-F9-19). The version is this script's own `?v=`; without it (tests, a dev checkout) the siblings load by plain relative URL.
 const VERSION = new URL(import.meta.url).searchParams.get("v");
 const BASE = VERSION ? new URL(`./${encodeURIComponent(VERSION)}/`, import.meta.url).pathname : "";
-const [{ flowRule }, { mountFlow }, { deviceCardSize, deviceSplit, separateCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS }, { LABELS, TEXT }, { addDevice, editorView, focusAfterAdd, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, kindView, showView, rowControls, rowLabels, setEntity, setIcon, setKind, setName, setShow }] = await Promise.all(
+const [{ flowRule }, { mountFlow }, { deviceCardSize, deviceSplit, separateCardSize, deviceEntityIds, flowWithDevices, hasAnyPower, isCompact, isHaControlOff, measurementOf, modeOf, resolveTheme, selectEntry, validateConfig, discoverEntries, FLOW_KEYS }, { LABELS, LABELS_HA_CONTROL_OFF, TEXT }, { addDevice, editorView, focusAfterAdd, eligibleEntities, focusAfterMove, focusAfterRemove, moveDevice, removeDevice, kindView, showView, rowControls, rowLabels, setEntity, setIcon, setKind, setName, setShow }] = await Promise.all(
   VERSION
     ? [
         import(`${BASE}flow/flow-rule.js`),
@@ -170,10 +170,11 @@ class EnergyCompassFlowCard extends HTMLElement {
     const measurement = measurementOf(states);
     if (!hasAnyPower(measurement)) return this._setBody("empty", this._box("empty", "◌", TEXT["card.empty_title"], TEXT["card.empty_help"]));
     this._setBody("view");
-    const key = `${this._theme}|${this._compact}`;
+    const haOff = isHaControlOff(states.flow_mode);
+    const key = `${this._theme}|${this._compact}|${haOff}`;
     if (this._viewKey !== key) {
       this._unmount();
-      this._view = mountFlow(this._host, { theme: this._theme, compact: this._compact, list: false, status: false, socSource: false, labels: LABELS, icon: (name) => el("ha-icon", { icon: name, style: "--mdc-icon-size:16px" }) });
+      this._view = mountFlow(this._host, { theme: this._theme, compact: this._compact, list: false, status: false, socSource: false, labels: haOff ? LABELS_HA_CONTROL_OFF : LABELS, icon: (name) => el("ha-icon", { icon: name, style: "--mdc-icon-size:16px" }) });
       this._viewKey = key;
     }
     const now = Date.now() / 1000;

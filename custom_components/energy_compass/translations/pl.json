@@ -1670,6 +1670,13 @@
           },
           "failsafe_reason": {
             "name": "Powód programu awaryjnego"
+          },
+          "control_by": {
+            "name": "Źródło sterowania",
+            "state": {
+              "home_assistant": "Home Assistant",
+              "ems_device": "Urządzenie EMS"
+            }
           }
         }
       }

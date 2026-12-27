@@ -686,7 +686,7 @@
       <article id="flow_mode">
         <h3>Flow: operating mode</h3>
         <p class="entity-meta"><code>flow_mode</code> · <span lang="pl">Przepływ: tryb pracy</span> · Sensor</p>
-        <p>Operating mode for the flow card. Taken from the native controller row in Auto mode, or from the device's <code>active_row</code> with the EMS device mode on (unknown without it). Attributes: <code>balance</code> and <code>failsafe_reason</code>.</p>
+        <p>Operating mode for the flow card. Taken from the native controller row in Auto mode, or from the device's <code>active_row</code> with the EMS device mode on (unknown without it). Attributes: <code>balance</code>, <code>failsafe_reason</code> and <code>control_by</code> (<code>home_assistant</code> or <code>ems_device</code>: who the state speaks for). A home controlled by an EMS device shows the real mode only with the <a href="guide.en.html#ems-device-mode">EMS device mode</a> on.</p>
       </article>
     </section>
 

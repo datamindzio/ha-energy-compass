@@ -1643,7 +1643,7 @@ witryny), bez restartu jego kolejki wysyłki. <strong>Rekonfiguracja</strong> za
 <td><code>sensor.&lt;name&gt;_flow_mode</code></td>
 <td>Flow: operating mode</td>
 <td>Przepływ: tryb pracy</td>
-<td><code>grid_charge</code> / <code>hold</code> / <code>sell</code> / <code>self_use</code> / <code>control_off</code> / <code>failsafe</code> / <code>unknown</code>; atrybuty <code>balance</code> i <code>failsafe_reason</code>; z wiersza natywnego sterownika w trybie Auto, przy włączonym trybie urządzenia EMS z <code>active_row</code> urządzenia (bez niego <code>unknown</code>)</td>
+<td><code>grid_charge</code> / <code>hold</code> / <code>sell</code> / <code>self_use</code> / <code>control_off</code> / <code>failsafe</code> / <code>unknown</code>; atrybuty <code>balance</code>, <code>failsafe_reason</code> i <code>control_by</code> (<code>home_assistant</code> / <code>ems_device</code>: o czyim sterowaniu mówi stan); z wiersza natywnego sterownika w trybie Auto, przy włączonym trybie urządzenia EMS z <code>active_row</code> urządzenia (bez niego <code>unknown</code>). Dom sterowany przez urządzenie EMS pokazuje rzeczywisty tryb tylko przy włączonym <a href="#tryb-urządzenia-ems">trybie urządzenia EMS</a></td>
 </tr>
 </tbody>
 </table></section>
@@ -1654,7 +1654,10 @@ te czujniki (kW i MW przelicza na W; <code>unavailable</code>, <code>unknown</co
 wstęgi), odświeża się przy każdej zmianie stanu w Home Assistant bez odpytywania i nie wysyła żądań poza Home Assistant.
 Opcje: <code>title</code>, <code>theme</code> (<code>auto</code> podąża za trybem ciemnym Home Assistant, <code>light</code>, <code>dark</code>), <code>entry</code> (wpis konfiguracji,
 potrzebny tylko przy dwóch lub więcej instalacjach Energy Compass) i <code>devices</code> (patrz niżej). Poniżej 300 px przechodzi na układ kompaktowy,
-a przy ograniczonym ruchu nie rysuje animacji.</p>
+a przy ograniczonym ruchu nie rysuje animacji.
+Przy <code>control_off</code> z <code>control_by: home_assistant</code> karta pokazuje „Sterowanie z HA wyłączone” / „plan z Home Assistant nie jest
+teraz wykonywany”: wyłączone jest tylko sterowanie z Home Assistant. Przy <code>ems_device</code> pokazuje „Sterowanie wyłączone” / „plan
+nie jest teraz wykonywany”.</p>
 <p>Karta może też pokazać, dokąd idzie moc domu. W edytorze wizualnym sekcja <strong>Urządzenia w domu</strong> przyjmuje do 6 encji mocy
 (<code>device_class: power</code> albo jednostka W / kW; sześciu czujników <code>flow_*</code> edytor nie proponuje), każdą z opcjonalną nazwą
 (domyślnie nazwa encji) i ikoną, w ustawionej kolejności; zmiana działa od razu, bez restartu i bez YAML. W YAML:

@@ -282,7 +282,13 @@ class FlowModeSensor(FlowSensor):
     @property
     def extra_state_attributes(self):
         _mode, balance, reason = self._mode()
-        return {"balance": balance, "failsafe_reason": reason}
+        # ADR-0010: who the state speaks for; `control_off` alone does not say it.
+        control_by = "home_assistant" if self._device is None else "ems_device"
+        return {
+            "balance": balance,
+            "failsafe_reason": reason,
+            "control_by": control_by,
+        }
 
 
 def flow_sensors(coordinator) -> list[FlowSensor]:
