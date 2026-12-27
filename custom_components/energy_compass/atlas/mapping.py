@@ -183,6 +183,23 @@ def bound_metric(key: str, value: float) -> float | None:
     return value
 
 
+def split_batt_w(charge: float | None, discharge: float | None) -> float | None:
+    """Atlas `batt_w` (+ = charge) from the two battery halves; shared with the backfill.
+
+    With both present each counts only its positive part: one signed sensor bound to
+    both (multiplier +1 and -1) would otherwise count twice. A single half keeps its
+    sign. A recorder mean of such a sensor comes out as its net mean, the same value
+    a `battery_power` binding gives.
+    """
+    if charge is None and discharge is None:
+        return None
+    if charge is None:
+        return -discharge
+    if discharge is None:
+        return charge
+    return max(0.0, charge) - max(0.0, discharge)
+
+
 def resolve_feed(config: dict, states: dict, now) -> dict[str, float]:
     """Every currently-available Atlas telemetry key/value (ADR-0019 §6 table).
 
@@ -220,8 +237,7 @@ def _resolve_raw(config: dict, states: dict, now) -> dict[str, float]:
     if batt_w is None:
         charge = _resolve_power_w(config, states, now, "battery_charge_power")
         discharge = _resolve_power_w(config, states, now, "battery_discharge_power")
-        if charge is not None or discharge is not None:
-            batt_w = (charge or 0.0) - (discharge or 0.0)
+        batt_w = split_batt_w(charge, discharge)
     if batt_w is not None:
         feed["batt_w"] = batt_w
     soc_pct = _resolve_soc_pct(config, states)

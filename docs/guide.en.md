@@ -3076,7 +3076,9 @@ sent — and the lookup is retried at most once per hour, without ever delaying 
 itself is **never stored**, only the site key issued in exchange for it.
 
 **How values are sent**: powers in W. Bind **Battery power** with + = discharge (as in the
-dashboard examples); Atlas receives it as + = charge. Readings outside the collector's ranges are
+dashboard examples); Atlas receives it as + = charge. Without it, Atlas uses the charge and discharge
+power sources (charge minus discharge); with both bound, each counts only its positive part, so one
+signed sensor bound to both, with multipliers of opposite sign, counts once. Readings outside the collector's ranges are
 corrected, not sent as errors: a negative grid import/export power is sent as 0, SOC below 0 % or
 above 100 % as 0 %/100 %, and a negative energy counter or a non-numeric reading is not sent.
 
@@ -3122,7 +3124,11 @@ diagnostics or logs.
 sends past telemetry from Home Assistant's own recorder history for every entity you have bound —
 5-minute statistics where the recorder still keeps them, hourly statistics for older history — to
 every entry that currently has sending enabled and a registered site, using the same value
-corrections as live delivery. It fails with an error if no entry currently qualifies.
+corrections as live delivery. It fails with an error if no entry currently qualifies. History holds
+the mean power of each 5-minute or hourly period. For one signed sensor bound to both battery sources
+that is the period's net battery power, sent once. For one signed grid meter bound to both grid
+sources only the net of the period remains: the larger direction is sent reduced by the smaller one,
+and the other as 0.
 
 ## Offline replay tool
 

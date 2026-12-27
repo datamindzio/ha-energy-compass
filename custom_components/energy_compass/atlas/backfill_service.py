@@ -30,6 +30,7 @@ from .mapping import (
     _load_power_binding,
     _unit_matches,
     bound_metric,
+    split_batt_w,
     tracked_entity_ids,
 )
 
@@ -227,9 +228,7 @@ def _batt_stat(
     split_discharge = _power_stat(
         config, entity_at, units, "battery_discharge_power", field
     )
-    if charge is not None or split_discharge is not None:
-        return (charge or 0.0) - (split_discharge or 0.0)
-    return None
+    return split_batt_w(charge, split_discharge)
 
 
 def _soc_stat(
