@@ -145,6 +145,50 @@ async def test_a_split_battery_is_discharge_minus_charge(hass, unload):
     assert flow(hass, entry, "flow_battery_power").state in NO_VALUE
 
 
+@pytest.mark.parametrize("watts", [8902, -3000, 0])
+@pytest.mark.parametrize(
+    ("plus", "minus", "key"),
+    [
+        ("grid_import_power", "grid_export_power", "flow_grid_power"),
+        ("battery_discharge_power", "battery_charge_power", "flow_battery_power"),
+    ],
+)
+async def test_one_signed_sensor_on_both_halves_counts_once(
+    hass, unload, plus, minus, key, watts
+):
+    put(hass, "sensor.signed", watts)
+
+    def bind(config):
+        config["measurements"][plus] = flow_power("sensor.signed")
+        config["measurements"][minus] = flow_power("sensor.signed", -1)
+
+    entry = await make_entry(hass, bind)
+    unload.append(entry)
+    assert float(flow(hass, entry, key).state) == watts
+
+
+@pytest.mark.parametrize(
+    ("row", "sign", "key", "expected"),
+    [
+        ("grid_import_power", 1, "flow_grid_power", -3000),
+        ("grid_export_power", -1, "flow_grid_power", -3000),
+        ("battery_discharge_power", 1, "flow_battery_power", -3000),
+        ("battery_charge_power", -1, "flow_battery_power", -3000),
+    ],
+)
+async def test_one_signed_sensor_on_a_single_half_keeps_both_directions(
+    hass, unload, row, sign, key, expected
+):
+    put(hass, "sensor.signed", -3000)
+
+    def bind(config):
+        config["measurements"][row] = flow_power("sensor.signed", sign)
+
+    entry = await make_entry(hass, bind)
+    unload.append(entry)
+    assert float(flow(hass, entry, key).state) == expected
+
+
 async def test_the_recorder_load_source_answers_without_a_load_measurement(
     hass, unload
 ):

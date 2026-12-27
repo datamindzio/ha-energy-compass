@@ -662,13 +662,13 @@
       <article id="flow_grid_power">
         <h3>Flow: grid power</h3>
         <p class="entity-meta"><code>flow_grid_power</code> · <span lang="pl">Przepływ: moc sieci</span> · Sensor</p>
-        <p>Grid power in W: above 0 import, below 0 export. Unknown when a bound source has no value.</p>
+        <p>Grid power in W: above 0 import, below 0 export. With both the import and the export source bound, each counts only its positive part, so one signed meter bound to both counts once. Unknown when a bound source has no value.</p>
       </article>
 
       <article id="flow_battery_power">
         <h3>Flow: battery power</h3>
         <p class="entity-meta"><code>flow_battery_power</code> · <span lang="pl">Przepływ: moc baterii</span> · Sensor</p>
-        <p>Battery power in W: above 0 discharge, below 0 charge. The battery power source, or without it the charge and discharge power sources (discharge minus charge).</p>
+        <p>Battery power in W: above 0 discharge, below 0 charge. The battery power source, or without it the charge and discharge power sources (discharge minus charge; with both bound, each counts only its positive part).</p>
       </article>
 
       <article id="flow_load_power">
