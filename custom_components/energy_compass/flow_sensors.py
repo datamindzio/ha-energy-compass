@@ -270,7 +270,9 @@ class FlowSensor(SensorEntity):
             return self._mode()[0]
         if self.key == "flow_battery_soc":
             return self._soc()
-        return self._power()
+        power = self._power()
+        # A negated 0 W source is -0.0, whose state is "-0.0"; adding 0.0 clears the sign.
+        return None if power is None else power + 0.0
 
 
 class FlowModeSensor(FlowSensor):
