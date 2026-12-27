@@ -113,10 +113,16 @@ const WORDS = {
   "card.ed_theme_light": "Jasne",
   "card.ed_theme_dark": "Ciemne",
   "card.ed_entry": "Instalacja Energy Compass",
+  // ADR-0010: the words of `control_off` when only Home Assistant's own control is off
+  "card.control_off_ha": "Sterowanie z HA wyłączone",
+  "card.not_executed_ha": "plan z Home Assistant nie jest teraz wykonywany",
 };
+// Red-first (T-2256): a todo until the card has the ADR-0010 words; the marker then switches itself off.
+const RED_FIRST = ["card.control_off_ha", "card.not_executed_ha"];
 
+const { TEXT: CURRENT } = await texts();
 for (const [key, words] of Object.entries(WORDS)) {
-  test(`S067_c1_text_${key}_is_the_designers_words`, async () => {
+  test(`S067_c1_text_${key}_is_the_designers_words`, { todo: RED_FIRST.includes(key) && !(key in CURRENT) }, async () => {
     const { TEXT } = await texts();
     assert.equal(TEXT[key], words);
   });

@@ -37,7 +37,7 @@ globalThis.HTMLElement = class { attachShadow() { return new FakeNode("shadow");
 globalThis.customElements = { defs: new Map(), get(n) { return this.defs.get(n); }, define(n, c) { this.defs.set(n, c); } };
 globalThis.window = globalThis;
 await import(pathToFileURL(join(HERE, "energy-compass-flow-card.js")).href);
-const { TEXT } = await import(pathToFileURL(join(HERE, "energy-compass-flow-texts.js")).href);
+const { TEXT, LABELS } = await import(pathToFileURL(join(HERE, "energy-compass-flow-texts.js")).href);
 const Card = customElements.get("energy-compass-flow-card");
 
 const reg = (key, entry, n = key) => [`sensor.${n}_${entry}`, { entity_id: `sensor.${n}_${entry}`, platform: "energy_compass", translation_key: key, device_id: `dev_${entry}` }];
@@ -162,4 +162,64 @@ test("S067_c2_reconnect_with_the_same_hass_draws_the_chart_again", () => {
   c.hass = hass; // the next push with the same state objects
   assert.equal(c._host.children.length, 1);
   assert.ok(c._view);
+});
+
+// ---- S-067 c4, ADR-0010: the words of `control_off` follow `control_by` ------------------------------------------------------------------
+
+// Red-first (T-2256): a todo until the card has the ADR-0010 words; the marker then switches itself off.
+const RED_FIRST = { todo: !("card.control_off_ha" in TEXT) };
+const OFF_HA = ["Sterowanie z HA wyłączone", "plan z Home Assistant nie jest teraz wykonywany"];
+const OFF = ["Sterowanie wyłączone", "plan nie jest teraz wykonywany"];
+
+let tick = 0;
+const modeHass = (state, controlBy) => {
+  tick += 1; // HA publishes a new state object with a new last_updated on every change, an attribute-only one too
+  const attributes = { balance: false, failsafe_reason: state === "failsafe" ? "no_plan" : null };
+  if (controlBy !== undefined) attributes.control_by = controlBy;
+  return hassOf(["a"], {
+    ...withPowers(gone), // one live power draws the chart without a ribbon: the fake DOM has no animation frames
+    "sensor.flow_pv_power_a": live(3000),
+    "sensor.flow_mode_a": { state, last_updated: `m${tick}`, attributes },
+  });
+};
+const assertWords = (c, shown, hidden, label) => {
+  assert.equal(kind(c), "view", label);
+  assert.equal(c._host.children.length, 1, `${label}: one mounted view`);
+  const text = c._host.text;
+  for (const words of shown) assert.ok(text.includes(words), `${label}: shows „${words}” in ${text}`);
+  for (const words of hidden) assert.ok(!text.includes(words), `${label}: does not show „${words}”`);
+};
+
+test("S067_c4_control_off_names_home_assistant_only_for_control_by_home_assistant", RED_FIRST, () => {
+  const ha = card({});
+  ha.hass = modeHass("control_off", "home_assistant");
+  assertWords(ha, OFF_HA, OFF, "home_assistant");
+  for (const controlBy of ["ems_device", undefined, "something_else"]) {
+    const c = card({});
+    c.hass = modeHass("control_off", controlBy);
+    assertWords(c, OFF, OFF_HA, `control_by ${controlBy}`);
+  }
+});
+
+test("S067_c4_a_push_that_changes_only_control_by_changes_the_words", RED_FIRST, () => {
+  const c = card({});
+  c.hass = modeHass("control_off", "ems_device");
+  assertWords(c, OFF, OFF_HA, "ems_device first");
+  c.hass = modeHass("control_off", "home_assistant");
+  assertWords(c, OFF_HA, OFF, "switched to home_assistant");
+  c.hass = modeHass("control_off", "ems_device");
+  assertWords(c, OFF, OFF_HA, "switched back to ems_device");
+  c.hass = modeHass("control_off", "home_assistant");
+  c.hass = modeHass("failsafe", "ems_device");
+  assertWords(c, [OFF[1]], OFF_HA, "failsafe in EMS device mode");
+});
+
+test("S067_c4_the_card_has_its_own_two_texts_and_leaves_the_panels_labels_alone", RED_FIRST, () => {
+  assert.equal(TEXT["card.control_off_ha"], OFF_HA[0]);
+  assert.equal(TEXT["card.not_executed_ha"], OFF_HA[1]);
+  const c = card({});
+  c.hass = modeHass("control_off", "home_assistant");
+  assertWords(c, OFF_HA, OFF, "home_assistant");
+  assert.equal(LABELS.control.off, OFF[0], "LABELS keeps the panel's words after the card used its own");
+  assert.equal(LABELS.not_executed, OFF[1]);
 });
