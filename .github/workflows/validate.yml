@@ -22,7 +22,7 @@ jobs:
       - name: Build Home Assistant 2026.9.1 test image
         run: docker build --file Dockerfile.test --tag ha-energy-compass-test:2026.9.1 .
       - name: Test
-        run: docker run --rm -v "$PWD:/workspace:ro" ha-energy-compass-test:2026.9.1 -m pytest -p no:cacheprovider -q
+        run: docker run --rm -v "$PWD:/workspace:ro" ha-energy-compass-test:2026.9.1 -m pytest -p no:cacheprovider -q -n 4 --dist worksteal
       - name: Check generated files
         run: |
           docker run --rm -v "$PWD:/workspace:ro" ha-energy-compass-test:2026.9.1 tools/deye_controller/build.py --check
