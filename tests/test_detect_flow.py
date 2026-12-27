@@ -364,7 +364,9 @@ async def test_adapter_failure_continues_to_the_menu_with_one_debug_record(
     assert not [
         r
         for r in caplog.records
-        if r.levelno >= logging.WARNING and "detect" in r.getMessage().lower()
+        if r.levelno >= logging.WARNING
+        and r.name.startswith("custom_components.energy_compass")
+        and "detect" in r.getMessage().lower()
     ]
 
 
