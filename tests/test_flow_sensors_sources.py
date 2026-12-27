@@ -189,6 +189,30 @@ async def test_one_signed_sensor_on_a_single_half_keeps_both_directions(
     assert float(flow(hass, entry, key).state) == expected
 
 
+@pytest.mark.parametrize(
+    ("row", "sign", "key"),
+    [
+        ("grid_import_power", -1, "flow_grid_power"),
+        ("grid_export_power", 1, "flow_grid_power"),
+        ("battery_discharge_power", -1, "flow_battery_power"),
+        ("battery_charge_power", 1, "flow_battery_power"),
+        ("battery_power", -1, "flow_battery_power"),
+    ],
+)
+async def test_zero_watts_on_a_single_source_is_not_a_negative_zero(
+    hass, unload, row, sign, key
+):
+    put(hass, "sensor.idle", 0)
+
+    def bind(config):
+        config["measurements"][row] = flow_power("sensor.idle", sign)
+
+    entry = await make_entry(hass, bind)
+    unload.append(entry)
+    # the string: float("-0.0") == 0 would hide the sign
+    assert flow(hass, entry, key).state == "0.0"
+
+
 async def test_the_recorder_load_source_answers_without_a_load_measurement(
     hass, unload
 ):
