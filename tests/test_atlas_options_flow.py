@@ -8,6 +8,7 @@ import logging
 import httpx
 import pytest
 import voluptuous as vol
+from entry_support import async_settle_and_unload
 from homeassistant import config_entries
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -357,3 +358,4 @@ async def test_disabled_without_pv_kwp_saves(
     )
     assert result["type"] == "create_entry"
     assert entry.options["atlas"] == {"enabled": False, "environment": "staging"}
+    await async_settle_and_unload(hass)
