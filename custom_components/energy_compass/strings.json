@@ -1670,6 +1670,13 @@
           },
           "failsafe_reason": {
             "name": "Fail-safe reason"
+          },
+          "control_by": {
+            "name": "Control source",
+            "state": {
+              "home_assistant": "Home Assistant",
+              "ems_device": "EMS device"
+            }
           }
         }
       }

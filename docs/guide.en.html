@@ -1629,7 +1629,7 @@ reloads.</p>
 <td><code>sensor.&lt;name&gt;_flow_mode</code></td>
 <td>Flow: operating mode</td>
 <td>Przepływ: tryb pracy</td>
-<td><code>grid_charge</code> / <code>hold</code> / <code>sell</code> / <code>self_use</code> / <code>control_off</code> / <code>failsafe</code> / <code>unknown</code>; attributes <code>balance</code> and <code>failsafe_reason</code>; from the native controller row in Auto mode, with the EMS device mode on from the device's <code>active_row</code> (<code>unknown</code> without it)</td>
+<td><code>grid_charge</code> / <code>hold</code> / <code>sell</code> / <code>self_use</code> / <code>control_off</code> / <code>failsafe</code> / <code>unknown</code>; attributes <code>balance</code>, <code>failsafe_reason</code> and <code>control_by</code> (<code>home_assistant</code> / <code>ems_device</code>: who the state speaks for); from the native controller row in Auto mode, with the EMS device mode on from the device's <code>active_row</code> (<code>unknown</code> without it). A home controlled by an EMS device shows the real mode only with the <a href="#ems-device-mode">EMS device mode</a> on</td>
 </tr>
 </tbody>
 </table></section>
@@ -1640,7 +1640,10 @@ these sensors (kW and MW are converted to W; <code>unavailable</code>, <code>unk
 and draw no ribbon), refreshes on every state push of Home Assistant without polling, and sends no request outside Home
 Assistant. Options: <code>title</code>, <code>theme</code> (<code>auto</code> follows the Home Assistant dark mode, <code>light</code>, <code>dark</code>), <code>entry</code> (the config entry, needed
 only with two or more Energy Compass installations) and <code>devices</code> (see below). Below 300 px it switches to the compact layout, and with reduced motion
-it draws no animation.</p>
+it draws no animation.
+For <code>control_off</code> with <code>control_by: home_assistant</code> the card says „Sterowanie z HA wyłączone” / „plan z Home Assistant nie jest
+teraz wykonywany”: only Home Assistant's own control is off. With <code>ems_device</code> it says „Sterowanie wyłączone” / „plan nie jest teraz
+wykonywany”.</p>
 <p>The card can also show where the home's power goes. In the visual editor, <strong>Urządzenia w domu</strong> (devices in the home) takes up
 to 6 power entities (<code>device_class: power</code>, or unit W / kW; the six <code>flow_*</code> sensors are not offered), each with an optional name
 (default: the entity's name) and icon, in the order you set; the change applies at once, without a restart or YAML. In YAML:

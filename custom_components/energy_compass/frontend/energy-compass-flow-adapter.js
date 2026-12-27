@@ -57,6 +57,9 @@ export function modeOf(state) {
   return { control: { state: null }, mode: null };
 }
 
+/** true when `control_off` speaks only for Home Assistant's own control (ADR-0010); a missing or other `control_by` is not */
+export const isHaControlOff = (state) => state?.state === "control_off" && state.attributes?.control_by === "home_assistant";
+
 /** `light` / `dark` of the card option, else HA's own dark mode; never `auto` */
 export function resolveTheme(config, hass) {
   if (config?.theme === "light" || config?.theme === "dark") return config.theme;

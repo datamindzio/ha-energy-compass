@@ -938,7 +938,7 @@ reloads.
 | `sensor.<name>_flow_battery_power` | Flow: battery power | Przepływ: moc baterii | battery power in W, `> 0` discharge, `< 0` charge; the battery power source, or without it the charge and discharge power sources (discharge minus charge; with both bound, each counts only its positive part) |
 | `sensor.<name>_flow_load_power` | Flow: home power | Przepływ: moc domu | home consumption in W; the home power source, or without it the power entity of the recorder load source |
 | `sensor.<name>_flow_battery_soc` | Flow: battery charge | Przepływ: ładunek baterii | battery SOC in %, read with the SOC unit and sign of the SOC settings (kWh and fraction converted to %) |
-| `sensor.<name>_flow_mode` | Flow: operating mode | Przepływ: tryb pracy | `grid_charge` / `hold` / `sell` / `self_use` / `control_off` / `failsafe` / `unknown`; attributes `balance` and `failsafe_reason`; from the native controller row in Auto mode, with the EMS device mode on from the device's `active_row` (`unknown` without it) |
+| `sensor.<name>_flow_mode` | Flow: operating mode | Przepływ: tryb pracy | `grid_charge` / `hold` / `sell` / `self_use` / `control_off` / `failsafe` / `unknown`; attributes `balance`, `failsafe_reason` and `control_by` (`home_assistant` / `ems_device`: who the state speaks for); from the native controller row in Auto mode, with the EMS device mode on from the device's `active_row` (`unknown` without it). A home controlled by an EMS device shows the real mode only with the [EMS device mode](#ems-device-mode) on |
 
 The six `flow_*` sensors feed the **Energy Compass — przepływ** card (live power flow: PV, grid, battery and home with
 animated ribbons, plus the operating mode). The integration serves the card itself and registers it, so after an install or
@@ -948,6 +948,9 @@ and draw no ribbon), refreshes on every state push of Home Assistant without pol
 Assistant. Options: `title`, `theme` (`auto` follows the Home Assistant dark mode, `light`, `dark`), `entry` (the config entry, needed
 only with two or more Energy Compass installations) and `devices` (see below). Below 300 px it switches to the compact layout, and with reduced motion
 it draws no animation.
+For `control_off` with `control_by: home_assistant` the card says „Sterowanie z HA wyłączone” / „plan z Home Assistant nie jest
+teraz wykonywany”: only Home Assistant's own control is off. With `ems_device` it says „Sterowanie wyłączone” / „plan nie jest teraz
+wykonywany”.
 
 The card can also show where the home's power goes. In the visual editor, **Urządzenia w domu** (devices in the home) takes up
 to 6 power entities (`device_class: power`, or unit W / kW; the six `flow_*` sensors are not offered), each with an optional name

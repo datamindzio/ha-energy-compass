@@ -952,7 +952,7 @@ witryny), bez restartu jego kolejki wysyłki. **Rekonfiguracja** zawsze przeład
 | `sensor.<name>_flow_battery_power` | Flow: battery power | Przepływ: moc baterii | moc baterii w W, `> 0` rozładowanie, `< 0` ładowanie; źródło mocy baterii, a bez niego źródła mocy ładowania i rozładowania (rozładowanie minus ładowanie; gdy podpięte są oba, z każdego liczy się tylko część dodatnia) |
 | `sensor.<name>_flow_load_power` | Flow: home power | Przepływ: moc domu | zużycie domu w W; źródło mocy domu, a bez niego encja mocy źródła obciążenia z rejestratora |
 | `sensor.<name>_flow_battery_soc` | Flow: battery charge | Przepływ: ładunek baterii | SOC baterii w %, odczytany z jednostką i znakiem z ustawień SOC (kWh i ułamek przeliczone na %) |
-| `sensor.<name>_flow_mode` | Flow: operating mode | Przepływ: tryb pracy | `grid_charge` / `hold` / `sell` / `self_use` / `control_off` / `failsafe` / `unknown`; atrybuty `balance` i `failsafe_reason`; z wiersza natywnego sterownika w trybie Auto, przy włączonym trybie urządzenia EMS z `active_row` urządzenia (bez niego `unknown`) |
+| `sensor.<name>_flow_mode` | Flow: operating mode | Przepływ: tryb pracy | `grid_charge` / `hold` / `sell` / `self_use` / `control_off` / `failsafe` / `unknown`; atrybuty `balance`, `failsafe_reason` i `control_by` (`home_assistant` / `ems_device`: o czyim sterowaniu mówi stan); z wiersza natywnego sterownika w trybie Auto, przy włączonym trybie urządzenia EMS z `active_row` urządzenia (bez niego `unknown`). Dom sterowany przez urządzenie EMS pokazuje rzeczywisty tryb tylko przy włączonym [trybie urządzenia EMS](#tryb-urządzenia-ems) |
 
 Sześć czujników `flow_*` zasila kartę **Energy Compass — przepływ** (przepływ mocy na żywo: PV, sieć, bateria i dom
 z animowanymi wstęgami oraz tryb pracy). Integracja sama serwuje kartę i ją rejestruje, więc po instalacji lub aktualizacji
@@ -962,6 +962,9 @@ wstęgi), odświeża się przy każdej zmianie stanu w Home Assistant bez odpyty
 Opcje: `title`, `theme` (`auto` podąża za trybem ciemnym Home Assistant, `light`, `dark`), `entry` (wpis konfiguracji,
 potrzebny tylko przy dwóch lub więcej instalacjach Energy Compass) i `devices` (patrz niżej). Poniżej 300 px przechodzi na układ kompaktowy,
 a przy ograniczonym ruchu nie rysuje animacji.
+Przy `control_off` z `control_by: home_assistant` karta pokazuje „Sterowanie z HA wyłączone” / „plan z Home Assistant nie jest
+teraz wykonywany”: wyłączone jest tylko sterowanie z Home Assistant. Przy `ems_device` pokazuje „Sterowanie wyłączone” / „plan
+nie jest teraz wykonywany”.
 
 Karta może też pokazać, dokąd idzie moc domu. W edytorze wizualnym sekcja **Urządzenia w domu** przyjmuje do 6 encji mocy
 (`device_class: power` albo jednostka W / kW; sześciu czujników `flow_*` edytor nie proponuje), każdą z opcjonalną nazwą
